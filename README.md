@@ -84,4 +84,4 @@ SurvivalGame/
 
 ## 👤 Autor
 
-Desarrollado por **CurroPG** — [github.com/CurroPG/SurvivalGameJava](https://github.com/CurroPG/SurvivalGameJava)
+Desarrollado por **CurroPG** — [github.com/CurroPG/SurvivalGameJava](https://github.com/CurroPG/SurvivalGameJava)
