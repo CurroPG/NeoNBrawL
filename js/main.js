@@ -47,8 +47,6 @@ function safeBindClick(id, callback) {
     if (el) el.addEventListener('click', callback);
 }
 
-safeBindClick('btn-goto-config', () => showScreen('config'));
-
 // ── Animación de Jugar (Tienda) ───────────────────────────────────────────────
 safeBindClick('btn-goto-shop', () => {
     const overlay = document.getElementById('transition-overlay');
@@ -64,8 +62,13 @@ safeBindClick('btn-goto-shop', () => {
     }
 
     setTimeout(() => {
-        showScreen('shop');
-        if (typeof updateShopUI === 'function') updateShopUI();
+        // La primera vez se entra directamente a jugar; después, a la tienda
+        if (!meta.hasPlayed) {
+            showScreen('info');
+        } else {
+            showScreen('shop');
+            updateShopUI();
+        }
     }, 600); // Wipe central
 
     setTimeout(() => {
@@ -212,33 +215,24 @@ if (menuSimCanvas) {
 
 safeBindClick('btn-info-back', () => { arcadeStop(); showScreen('shop', 'left'); });
 
-// ── Supabase Setup ────────────────────────────────────────────────────────────
-const _supabaseUrl = 'https://ovybbobxlamapbyvputc.supabase.co';
-const _supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im92eWJib2J4bGFtYXBieXZwdXRjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQyNTg1NDAsImV4cCI6MjA4OTgzNDU0MH0.A_I9JpyqcearfentEZXFJhLATncYzVH1rTz45bpeMJc';
-let sbClient = null;
-try {
-    if (window.supabase && typeof window.supabase.createClient === 'function') {
-        sbClient = window.supabase.createClient(_supabaseUrl, _supabaseKey);
-    }
-} catch (e) { console.warn('Supabase init failed:', e); }
-
-
-
 // ── Meta Progresión ────────────────────────────────────────────────────────
 // ── Chests & Rewards ────────────────────────────────────────────────────────
+// Los cofres se ganan al superar oleadas hito (cada 5) y se abren al momento en la tienda
 const CHEST_TYPES = [
-    { id: 'wooden', name: 'Wooden Chest', icon: '📦', time: 1000 * 60 * 5, minMoney: 10, maxMoney: 30, skinProb: 0.02, powerProb: 0.01, upgradeProb: 0.1, color: '#8b4513' },
-    { id: 'silver', name: 'Silver Chest', icon: '🥈', time: 1000 * 60 * 30, minMoney: 30, maxMoney: 80, skinProb: 0.05, powerProb: 0.03, upgradeProb: 0.2, color: '#c0c0c0' },
-    { id: 'golden', name: 'Golden Chest', icon: '🥇', time: 1000 * 60 * 60 * 2, minMoney: 100, maxMoney: 250, skinProb: 0.12, powerProb: 0.08, upgradeProb: 0.4, color: '#ffd700' },
-    { id: 'epic', name: 'Epic Chest', icon: '💎', time: 1000 * 60 * 60 * 8, minMoney: 300, maxMoney: 800, skinProb: 0.25, powerProb: 0.15, upgradeProb: 0.7, color: '#a855f7' },
-    { id: 'legendary', name: 'Legendary Chest', icon: '⭐', time: 1000 * 60 * 60 * 24, minMoney: 1000, maxMoney: 2500, skinProb: 0.60, powerProb: 0.40, upgradeProb: 1.0, color: '#ef4444' }
+    { id: 'wooden', name: 'Wooden Chest', icon: '📦', minMoney: 10, maxMoney: 30, skinProb: 0.05, powerProb: 0.03, upgradeProb: 0.15, color: '#8b4513' },
+    { id: 'silver', name: 'Silver Chest', icon: '🥈', minMoney: 30, maxMoney: 80, skinProb: 0.10, powerProb: 0.06, upgradeProb: 0.3, color: '#c0c0c0' },
+    { id: 'golden', name: 'Golden Chest', icon: '🥇', minMoney: 100, maxMoney: 250, skinProb: 0.18, powerProb: 0.12, upgradeProb: 0.5, color: '#ffd700' },
+    { id: 'epic', name: 'Epic Chest', icon: '💎', minMoney: 300, maxMoney: 800, skinProb: 0.30, powerProb: 0.20, upgradeProb: 0.8, color: '#a855f7' },
+    { id: 'legendary', name: 'Legendary Chest', icon: '⭐', minMoney: 1000, maxMoney: 2500, skinProb: 0.60, powerProb: 0.40, upgradeProb: 1.0, color: '#ef4444' }
 ];
+const CHEST_MILESTONE = 5;        // cada cuántas oleadas superadas se gana un cofre
+const COINS_PER_SCORE = 0.1;      // monedas que se ganan por cada punto al terminar la partida
 
 const SKINS = [
     { id: 'default', name: 'Standard', color: '#22c55e', style: 'normal', weight: 100 },
     { id: 'blue', name: 'Deep Blue', color: '#3b82f6', style: 'normal', weight: 50 },
     { id: 'red', name: 'Fire Red', color: '#ef4444', style: 'normal', weight: 50 },
-    { id: 'spiderman', name: 'Spiderman', color: '#dc2626', style: 'web', weight: 2 },
+    { id: 'circuit', name: 'Circuit', color: '#06b6d4', style: 'circuit', weight: 2 },
     { id: 'gold', name: 'Golden', color: '#fbbf24', style: 'normal', weight: 20 }
 ];
 
@@ -262,20 +256,30 @@ let meta = {
     currentSkin: 'default',
     unlockedPowers: [],
     currentPower: null,
-    initialBuffs: { hp: 0, dmg: 0, spd: 0, mag: 0 }
+    initialBuffs: { hp: 0, dmg: 0, spd: 0, mag: 0 },
+    hasPlayed: false
 };
 
 function loadMeta() {
-    const saved = localStorage.getItem('survival_meta');
-    if (saved) {
-        try {
-            const parsed = JSON.parse(saved);
-            meta = { ...meta, ...parsed };
-        } catch (e) { console.error("Error cargando meta", e); }
-    }
+    let saved = null;
+    try { saved = localStorage.getItem('survival_meta'); } catch (e) { /* almacenamiento bloqueado */ }
+    if (!saved) return;
+    try {
+        const parsed = JSON.parse(saved);
+        meta = {
+            ...meta, ...parsed,
+            upgrades: { ...meta.upgrades, ...(parsed.upgrades || {}) },
+            initialBuffs: { ...meta.initialBuffs, ...(parsed.initialBuffs || {}) },
+        };
+        // Migraciones de partidas guardadas antiguas
+        delete meta.openingChest;
+        meta.unlockedSkins = meta.unlockedSkins.map(id => id === 'spiderman' ? 'circuit' : id);
+        if (meta.currentSkin === 'spiderman') meta.currentSkin = 'circuit';
+        meta.chests = (meta.chests || [null, null, null]).map(c => c ? { type: c.type } : null);
+    } catch (e) { console.error('Error loading save data', e); }
 }
 function saveMeta() {
-    localStorage.setItem('survival_meta', JSON.stringify(meta));
+    try { localStorage.setItem('survival_meta', JSON.stringify(meta)); } catch (e) { /* almacenamiento bloqueado */ }
 }
 
 // ── Tabs ───────────────────────────────────────────────────────────────────
@@ -326,9 +330,9 @@ function renderUpgrades() {
                         ${Array.from({ length: up.levels }).map((_, i) => `<div class="lvl-dot ${i < lvl ? 'active' : ''}"></div>`).join('')}
                     </div>
                     <div class="up-buy">
-                        <span class="price">${isMax ? 'MÁXIMO' : `💰 ${price}`}</span>
+                        <span class="price">${isMax ? 'MAX' : `💰 ${price}`}</span>
                         <button class="btn-buy" ${isMax || meta.money < price ? 'disabled' : ''}>
-                            ${isMax ? 'COMPRADO' : 'MEJORAR'}
+                            ${isMax ? 'MAXED' : 'UPGRADE'}
                         </button>
                     </div>
                 `;
@@ -346,29 +350,20 @@ function renderChests() {
         slot.className = 'chest-slot' + (!chest ? ' empty' : '');
 
         if (!chest) {
-            slot.innerHTML = 'Empty';
+            slot.textContent = `Clear wave ${CHEST_MILESTONE}, ${CHEST_MILESTONE * 2}… to earn chests`;
         } else {
-            const type = CHEST_TYPES.find(t => t.id === chest.type);
-            const now = Date.now();
-            const remaining = chest.unlockStartTime ? Math.max(0, chest.unlockStartTime + type.time - now) : type.time;
-            const canOpen = chest.unlockStartTime && remaining <= 0;
-            const isUnlocking = chest.unlockStartTime && remaining > 0;
-
+            const type = CHEST_TYPES.find(t => t.id === chest.type) || CHEST_TYPES[0];
             slot.innerHTML = `
                         <div class="chest-icon" style="color: ${type.color}">${type.icon}</div>
                         <div class="chest-info">
                             <div class="chest-name">${type.name}</div>
-                            <div class="chest-timer">${canOpen ? 'READY!' : formatTime(remaining)}</div>
+                            <div class="chest-timer">Ready!</div>
                         </div>
-                        <button class="btn-chest" ${isUnlocking ? 'disabled' : ''}>
-                            ${canOpen ? 'OPEN' : (isUnlocking ? '...' : 'UNLOCK')}
-                        </button>
+                        <button class="btn-chest">OPEN</button>
                     `;
-            const btn = slot.querySelector('.btn-chest');
-            btn.onclick = (e) => {
+            slot.querySelector('.btn-chest').onclick = (e) => {
                 e.stopPropagation();
-                if (canOpen) openChest(idx, slot);
-                else if (!isUnlocking) startUnlock(idx);
+                openChest(idx, slot);
             };
         }
         container.appendChild(slot);
@@ -434,38 +429,20 @@ function renderPowers() {
     });
 }
 
-function formatTime(ms) {
-    const s = Math.floor(ms / 1000);
-    const m = Math.floor(s / 60);
-    const h = Math.floor(m / 60);
-    if (h > 0) return `${h}h ${m % 60}m`;
-    if (m > 0) return `${m}m ${s % 60}s`;
-    return `${s}s`;
-}
-
-setInterval(() => {
-    const shopScreen = document.getElementById('shop');
-    if (!shopScreen.classList.contains('hidden')) {
-        renderChests();
-    }
-}, 1000);
-
-function startUnlock(idx) {
-    // Solo uno a la vez (opcional, el usuario no dijo nada, pero suele ser así. 
-    // El usuario dijo "inician una cuenta atras de tiempo", lo que puede implicar varios a la vez. 
-    // Releyendo: "solo se podran desbloquear cuando pase ese tiempo". No especifica uno a la vez.
-    // Vamos a permitir varios a la vez por ahora, o si prefiere uno solo.
-    meta.chests[idx].unlockStartTime = Date.now();
-    saveMeta();
-    updateShopUI();
-}
-
-function grantRandomChest() {
+// Da un cofre al superar una oleada hito. Devuelve el tipo ganado, o null si no había hueco.
+function grantChest(waveCleared) {
     const emptySlot = meta.chests.findIndex(c => c === null);
-    if (emptySlot === -1) return; // No hay espacio
+    if (emptySlot === -1) return null; // No hay espacio
 
-    // Pesos para aleatoriedad (madera: 50%, plata: 25%, oro: 15%, epico: 8%, legendario: 2%)
-    const weights = [50, 25, 15, 8, 2];
+    // Cuanto más lejos llegas, más probables los cofres buenos
+    const tier = Math.floor(waveCleared / CHEST_MILESTONE); // 1 en la oleada 5, 2 en la 10...
+    const weights = [
+        Math.max(5, 60 - tier * 12), // madera
+        25 + tier * 2,               // plata
+        10 + tier * 4,               // oro
+        Math.max(0, tier - 1) * 4,   // épico (desde la oleada 10)
+        Math.max(0, tier - 2) * 2    // legendario (desde la oleada 15)
+    ];
     const totalWeight = weights.reduce((a, b) => a + b, 0);
     let rnd = Math.random() * totalWeight;
     let chosenType = CHEST_TYPES[0];
@@ -478,17 +455,15 @@ function grantRandomChest() {
         rnd -= weights[i];
     }
 
-    meta.chests[emptySlot] = {
-        type: chosenType.id,
-        unlockStartTime: null
-    };
+    meta.chests[emptySlot] = { type: chosenType.id };
     saveMeta();
-    updateShopUI();
+    return chosenType;
 }
 
+let openingChest = false;
 async function openChest(idx, slotElement) {
-    if (meta.openingChest) return; // Evitar aperturas simultáneas
-    meta.openingChest = true;
+    if (openingChest) return; // Evitar aperturas simultáneas
+    openingChest = true;
 
     const chest = meta.chests[idx];
     const type = CHEST_TYPES.find(t => t.id === chest.type);
@@ -539,13 +514,14 @@ async function openChest(idx, slotElement) {
         const stat = stats[Math.floor(Math.random() * stats.length)];
         const amt = stat === 'spd' ? 0.05 : (stat === 'dmg' ? 2 : 10);
         meta.initialBuffs[stat] += amt;
-        rewards.push({ text: `+${amt} ${stat.toUpperCase()}`, icon: '✨' });
+        const label = { hp: 'Max HP', dmg: 'Damage', spd: 'Speed', mag: 'Magnet' }[stat];
+        rewards.push({ text: `+${amt} ${label} (permanent)`, icon: '✨' });
     }
 
     // Mostrar overlay
     showRewardOverlay(rewards, type.icon);
 
-    meta.openingChest = false;
+    openingChest = false;
     meta.chests[idx] = null;
     saveMeta();
     updateShopUI();
@@ -587,60 +563,66 @@ function buyUpgrade(id, price) {
 
 loadMeta();
 
+// ── Dibujo del personaje (compartido por la tienda y la partida) ──────────────
+function drawHero(ctx, x, y, r, skin, angle, glow = 18) {
+    const k = r / 18; // escala respecto al tamaño del jugador en partida
+    ctx.save();
+    ctx.shadowBlur = glow; ctx.shadowColor = skin.color;
+    ctx.fillStyle = skin.color;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+
+    if (skin.style === 'circuit') {
+        // Pistas de circuito y un visor luminoso
+        ctx.strokeStyle = ctx.fillStyle = 'rgba(8,12,20,0.75)';
+        ctx.lineWidth = Math.max(1.2, 1.5 * k);
+        ctx.lineCap = 'round';
+        const traces = [
+            [[-14, -4], [-6, -4], [-2, -10]],
+            [[-14, 6], [-4, 6], [0, 12]],
+            [[-8, -13], [-8, -4]],
+            [[-10, 13], [-10, 6]],
+        ];
+        for (const t of traces) {
+            ctx.beginPath();
+            ctx.moveTo(t[0][0] * k, t[0][1] * k);
+            for (let i = 1; i < t.length; i++) ctx.lineTo(t[i][0] * k, t[i][1] * k);
+            ctx.stroke();
+            const last = t[t.length - 1];
+            ctx.beginPath(); ctx.arc(last[0] * k, last[1] * k, 2 * k, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = '#e0f2fe';
+        ctx.shadowBlur = 10 * k; ctx.shadowColor = '#e0f2fe';
+        ctx.beginPath(); ctx.ellipse(8 * k, 0, 4 * k, 9 * k, 0, 0, Math.PI * 2); ctx.fill();
+    } else {
+        // Ojos normales
+        ctx.fillStyle = '#fff';
+        ctx.beginPath(); ctx.arc(8 * k, -5 * k, 5 * k, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(8 * k, 5 * k, 5 * k, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#000';
+        ctx.beginPath(); ctx.arc(10 * k, -5 * k, 2 * k, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(10 * k, 5 * k, 2 * k, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+}
+
 // Canvas de previsualización en la tienda
 const previewCanvas = document.getElementById('charPreview');
 const pCtx = previewCanvas.getContext('2d');
+previewCanvas.width = 250; previewCanvas.height = 250; // una sola vez, no en cada frame
 let preAngle = 0;
 
 function renderPreview() {
-    const shopScreen = document.getElementById('shop');
-    if (shopScreen.classList.contains('hidden')) {
-        requestAnimationFrame(renderPreview);
-        return;
-    }
-    previewCanvas.width = 250; previewCanvas.height = 250;
-    const cx = 125, cy = 125;
-    pCtx.clearRect(0, 0, 250, 250);
+    requestAnimationFrame(renderPreview);
+    if (document.getElementById('shop').classList.contains('hidden')) return; // no dibujar si no se ve
 
+    pCtx.clearRect(0, 0, 250, 250);
     preAngle += 0.02;
     const float = Math.sin(preAngle * 2) * 5;
-
-    const currentSkinData = SKINS.find(s => s.id === meta.currentSkin) || SKINS[0];
-
-    pCtx.shadowBlur = 20; pCtx.shadowColor = currentSkinData.color;
-    pCtx.fillStyle = currentSkinData.color;
-    pCtx.beginPath(); pCtx.arc(cx, cy + float, 30, 0, Math.PI * 2); pCtx.fill();
-
-    if (currentSkinData.style === 'web') {
-        pCtx.strokeStyle = '#000';
-        pCtx.lineWidth = 1;
-        // Telaraña radial
-        for (let i = 0; i < 8; i++) {
-            const a = (i / 8) * Math.PI * 2;
-            pCtx.beginPath(); pCtx.moveTo(cx, cy + float);
-            pCtx.lineTo(cx + Math.cos(a) * 30, cy + float + Math.sin(a) * 30); pCtx.stroke();
-        }
-        // Anillos de telaraña
-        for (let r = 10; r <= 30; r += 8) {
-            pCtx.beginPath(); pCtx.arc(cx, cy + float, r, 0, Math.PI * 2); pCtx.stroke();
-        }
-        // Ojos grandes Spiderman
-        pCtx.fillStyle = '#fff'; pCtx.strokeStyle = '#000'; pCtx.lineWidth = 2;
-        for (let side of [-1, 1]) {
-            pCtx.beginPath();
-            pCtx.ellipse(cx + 12 * side, cy + float - 2, 8, 12, (Math.PI / 8) * side, 0, Math.PI * 2);
-            pCtx.fill(); pCtx.stroke();
-        }
-        return; // ya pintamos ojos
-    }
-
-    pCtx.shadowBlur = 0;
-    pCtx.fillStyle = '#fff';
-    pCtx.beginPath(); pCtx.arc(cx + 12, cy + float - 4, 8, 0, Math.PI * 2); pCtx.fill();
-    pCtx.fillStyle = '#000';
-    pCtx.beginPath(); pCtx.arc(cx + 15, cy + float - 4, 3, 0, Math.PI * 2); pCtx.fill();
-
-    requestAnimationFrame(renderPreview);
+    const skin = SKINS.find(s => s.id === meta.currentSkin) || SKINS[0];
+    drawHero(pCtx, 125, 125 + float, 30, skin, Math.sin(preAngle) * 0.4, 20);
 }
 renderPreview();
 
@@ -1514,51 +1496,7 @@ renderPreview();
         // Jugador
         const isInv = player.invincible > 0;
         if (!isInv || Math.floor(Date.now() / 80) % 2 === 0) {
-            const skin = player.skin;
-            arcCtx.shadowColor = skin.color; arcCtx.shadowBlur = 18;
-            arcCtx.fillStyle = skin.color;
-            arcCtx.beginPath();
-            arcCtx.arc(player.x, player.y, PLAYER_RADIUS, 0, Math.PI * 2);
-            arcCtx.fill();
-
-            if (skin.style === 'web') {
-                arcCtx.strokeStyle = '#000';
-                arcCtx.lineWidth = 1;
-                // Telaraña radial
-                for (let i = 0; i < 8; i++) {
-                    const a = (i / 8) * Math.PI * 2;
-                    arcCtx.beginPath(); arcCtx.moveTo(player.x, player.y);
-                    arcCtx.lineTo(player.x + Math.cos(a) * PLAYER_RADIUS, player.y + Math.sin(a) * PLAYER_RADIUS);
-                    arcCtx.stroke();
-                }
-                // Anillos de telaraña
-                for (let r = 6; r <= PLAYER_RADIUS; r += 6) {
-                    arcCtx.beginPath(); arcCtx.arc(player.x, player.y, r, 0, Math.PI * 2); arcCtx.stroke();
-                }
-                // Ojos Spiderman
-                arcCtx.save();
-                arcCtx.translate(player.x, player.y);
-                arcCtx.rotate(player.angle);
-                arcCtx.fillStyle = '#fff'; arcCtx.strokeStyle = '#000'; arcCtx.lineWidth = 2;
-                for (let side of [-1, 1]) {
-                    arcCtx.beginPath();
-                    arcCtx.ellipse(8, 6 * side, 5, 8, (Math.PI / 8) * side, 0, Math.PI * 2);
-                    arcCtx.fill(); arcCtx.stroke();
-                }
-                arcCtx.restore();
-            } else {
-                // Ojos normales
-                arcCtx.save();
-                arcCtx.translate(player.x, player.y);
-                arcCtx.rotate(player.angle);
-                arcCtx.fillStyle = '#fff';
-                arcCtx.beginPath(); arcCtx.arc(8, -5, 5, 0, Math.PI * 2); arcCtx.fill();
-                arcCtx.beginPath(); arcCtx.arc(8, 5, 5, 0, Math.PI * 2); arcCtx.fill();
-                arcCtx.fillStyle = '#000';
-                arcCtx.beginPath(); arcCtx.arc(10, -5, 2, 0, Math.PI * 2); arcCtx.fill();
-                arcCtx.beginPath(); arcCtx.arc(10, 5, 2, 0, Math.PI * 2); arcCtx.fill();
-                arcCtx.restore();
-            }
+            drawHero(arcCtx, player.x, player.y, PLAYER_RADIUS, player.skin, player.angle);
         }
 
         if (player.dashDuration > 0) {
