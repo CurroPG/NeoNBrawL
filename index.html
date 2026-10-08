@@ -117,13 +117,29 @@
 
 
     <!-- ══════════════════════════════════════════════════════════════════════════
+     SELECCIÓN DE MUNDO
+     ══════════════════════════════════════════════════════════════════════════ -->
+    <div id="worlds" class="screen hidden">
+        <div class="worlds-container">
+            <div class="worlds-header">
+                <button class="btn-back" id="btn-worlds-back">← Shop</button>
+                <div>
+                    <h2>Choose your world</h2>
+                    <p>Clear every stage and beat the boss to unlock the next one</p>
+                </div>
+            </div>
+            <div class="worlds-grid" id="worlds-container"></div>
+        </div>
+    </div>
+
+    <!-- ══════════════════════════════════════════════════════════════════════════
      SCREEN 4 – ARCADE GAME (HUD)
      ══════════════════════════════════════════════════════════════════════════ -->
     <div id="info" class="screen hidden">
         <!-- Header with HUD -->
         <div class="info-header">
             <button class="btn-back" id="btn-info-back">← Menu</button>
-            <h2>⚔️ Survive!</h2>
+            <h2 id="arc-title">⚔️ Survive!</h2>
             <!-- HP and Level -->
             <div class="info-hud">
                 <div class="hud-item">
@@ -145,7 +161,7 @@
             <!-- Wave and Score -->
             <div class="info-hud">
                 <div class="hud-item">
-                    <span class="hud-label">🌊 Wave</span>
+                    <span class="hud-label" id="arc-wave-label">🌊 Wave</span>
                     <span class="hud-val yellow" id="arc-wave">1</span>
                 </div>
                 <div class="hud-item">
@@ -182,6 +198,21 @@
                     <div class="overlay-actions">
                         <button class="btn btn-primary" id="btn-arc-resume">CONTINUE</button>
                         <button class="btn btn-secondary" id="btn-arc-pause-menu">MAIN MENU</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Victory Overlay -->
+            <div id="arc-victory-overlay" class="hidden">
+                <div class="overlay-content victory">
+                    <div class="death-icon">🏆</div>
+                    <h2 id="victory-title">World cleared!</h2>
+                    <div class="death-coins">💰 <span id="victory-coins">+0</span> coins</div>
+                    <p class="death-chests" id="victory-chest"></p>
+                    <p class="victory-unlock" id="victory-unlock"></p>
+                    <div class="overlay-actions vertical">
+                        <button class="btn btn-primary btn-large" id="btn-victory-next">NEXT WORLD ▶</button>
+                        <button class="btn btn-secondary" id="btn-victory-shop">SHOP & UPGRADES</button>
                     </div>
                 </div>
             </div>

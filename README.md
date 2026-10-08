@@ -16,9 +16,10 @@ Sobrevive a oleadas de enemigos, gana experiencia, elige mejoras al subir de niv
 ## ✨ Características
 
 - 🧬 **Metaprogresión** — Cada partida da monedas (10% de la puntuación) para mejorar Vitalidad, Fuerza, Rapidez y Atracción.
-- 🎁 **Cofres** — Se ganan al superar las oleadas 5, 10, 15… y se abren al momento en la tienda. Cuanto más lejos llegas, mejores cofres.
-- 🌊 **Jefes** — Elites cada 3 oleadas, miniboss cada 5, boss cada 10 y superboss cada 15, con aviso en pantalla.
-- 🗺️ **Mapa grande** — A partir de la oleada 16 el mapa se triplica y la cámara sigue al jugador.
+- 🎁 **Cofres** — Se ganan al completar mundos (y cada 5 oleadas en el infinito) y se abren al momento en la tienda.
+- 🌍 **Mundos** — Neon City (10 fases), Toxic Sewers (12) y Crimson Core (15). Cada uno termina con un jefe, da un cofre y desbloquea el siguiente.
+- ♾️ **Modo infinito** — Se desbloquea al superar el primer mundo. Jefes cada 5/10/15 oleadas y mapa grande desde la 16.
+- 🃏 **Cartas con límite** — Las mejoras al subir de nivel son porcentuales y tienen un máximo, para que ninguna partida se rompa.
 - 📱 **Móvil** — Joystick táctil visible, auto-apuntado y botón de superpoder.
 - 💾 **Guardado local** — El progreso se guarda en el navegador.
 

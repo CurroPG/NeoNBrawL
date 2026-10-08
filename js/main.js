@@ -25,6 +25,7 @@ const screens = {
     info: document.getElementById('info'),
     shop: document.getElementById('shop'),
     leaderboard: document.getElementById('leaderboard'),
+    worlds: document.getElementById('worlds'),
 };
 
 function showScreen(name, direction = 'right') {
@@ -37,9 +38,18 @@ function showScreen(name, direction = 'right') {
             s.classList.add('hidden');
         }
     });
-    // Start arcade for info screens
-    if (name === 'info' || name === 'arcade') arcadeStart();
+    // Cada pantalla se redibuja al mostrarse, así nunca aparece vacía
+    if (name === 'shop') updateShopUI();
+    if (name === 'worlds') renderWorlds();
+    if (name === 'info') arcadeStart();
     else arcadeStop();
+}
+
+// Configuración de la próxima partida: un mundo concreto o el modo infinito
+let runConfig = { mode: 'world', worldIdx: 0 };
+function startRun(config) {
+    runConfig = config;
+    showScreen('info');
 }
 
 function safeBindClick(id, callback) {
@@ -64,10 +74,9 @@ safeBindClick('btn-goto-shop', () => {
     setTimeout(() => {
         // La primera vez se entra directamente a jugar; después, a la tienda
         if (!meta.hasPlayed) {
-            showScreen('info');
+            startRun({ mode: 'world', worldIdx: 0 });
         } else {
             showScreen('shop');
-            updateShopUI();
         }
     }, 600); // Wipe central
 
@@ -81,7 +90,8 @@ safeBindClick('btn-goto-shop', () => {
 
 
 safeBindClick('btn-shop-back', () => showScreen('menu', 'left'));
-safeBindClick('btn-start-arcade', () => showScreen('info'));
+safeBindClick('btn-start-arcade', () => showScreen('worlds'));
+safeBindClick('btn-worlds-back', () => showScreen('shop', 'left'));
 
 safeBindClick('btn-goto-leaderboard', () => {
     showScreen('leaderboard');
@@ -213,7 +223,7 @@ if (menuSimCanvas) {
     simRAF = requestAnimationFrame(visualBackgroundLoop);
 }
 
-safeBindClick('btn-info-back', () => { arcadeStop(); showScreen('shop', 'left'); });
+safeBindClick('btn-info-back', () => { window.abandonRun(); showScreen('shop', 'left'); });
 
 // ── Meta Progresión ────────────────────────────────────────────────────────
 // ── Chests & Rewards ────────────────────────────────────────────────────────
@@ -225,6 +235,30 @@ const CHEST_TYPES = [
     { id: 'epic', name: 'Epic Chest', icon: '💎', minMoney: 300, maxMoney: 800, skinProb: 0.30, powerProb: 0.20, upgradeProb: 0.8, color: '#a855f7' },
     { id: 'legendary', name: 'Legendary Chest', icon: '⭐', minMoney: 1000, maxMoney: 2500, skinProb: 0.60, powerProb: 0.40, upgradeProb: 1.0, color: '#ef4444' }
 ];
+// ── Mundos ─────────────────────────────────────────────────────────────────
+// Cada mundo tiene un número fijo de fases y termina con un jefe.
+// waveOffset hace que la dificultad continúe donde la dejó el mundo anterior.
+const WORLDS = [
+    {
+        id: 1, name: 'Neon City', icon: '🌃', stages: 10, waveOffset: 0,
+        desc: 'Where it all started. Learn to dodge and kite.',
+        bg: '#080c14', grid: '#111827', border: '#6366f1',
+        finalBoss: 'boss', chest: 'silver', firstClearCoins: 300, repeatCoins: 60,
+    },
+    {
+        id: 2, name: 'Toxic Sewers', icon: '☣️', stages: 12, waveOffset: 6,
+        desc: 'More shooters, tighter corners. Keep moving.',
+        bg: '#04100a', grid: '#0b2316', border: '#22c55e',
+        finalBoss: 'boss', chest: 'golden', firstClearCoins: 600, repeatCoins: 120,
+    },
+    {
+        id: 3, name: 'Crimson Core', icon: '🔥', stages: 15, waveOffset: 12,
+        desc: 'The heart of the swarm. A superboss waits at the end.',
+        bg: '#12050a', grid: '#2a0c14', border: '#f43f5e',
+        finalBoss: 'superboss', chest: 'epic', firstClearCoins: 1200, repeatCoins: 250,
+    },
+];
+
 const CHEST_MILESTONE = 5;        // cada cuántas oleadas superadas se gana un cofre
 const COINS_PER_SCORE = 0.1;      // monedas que se ganan por cada punto al terminar la partida
 
@@ -257,7 +291,9 @@ let meta = {
     unlockedPowers: [],
     currentPower: null,
     initialBuffs: { hp: 0, dmg: 0, spd: 0, mag: 0 },
-    hasPlayed: false
+    hasPlayed: false,
+    worldsCleared: 0,   // cuántos mundos se han superado (desbloquea el siguiente)
+    bestStage: {}       // mejor fase alcanzada en cada mundo { [id]: fase }
 };
 
 function loadMeta() {
@@ -270,6 +306,7 @@ function loadMeta() {
             ...meta, ...parsed,
             upgrades: { ...meta.upgrades, ...(parsed.upgrades || {}) },
             initialBuffs: { ...meta.initialBuffs, ...(parsed.initialBuffs || {}) },
+            bestStage: { ...(parsed.bestStage || {}) },
         };
         // Migraciones de partidas guardadas antiguas
         delete meta.openingChest;
@@ -429,6 +466,15 @@ function renderPowers() {
     });
 }
 
+// Da un cofre de un tipo concreto. Devuelve el tipo, o null si no había hueco.
+function grantChestOfType(typeId) {
+    const emptySlot = meta.chests.findIndex(c => c === null);
+    if (emptySlot === -1) return null;
+    meta.chests[emptySlot] = { type: typeId };
+    saveMeta();
+    return CHEST_TYPES.find(t => t.id === typeId);
+}
+
 // Da un cofre al superar una oleada hito. Devuelve el tipo ganado, o null si no había hueco.
 function grantChest(waveCleared) {
     const emptySlot = meta.chests.findIndex(c => c === null);
@@ -563,6 +609,51 @@ function buyUpgrade(id, price) {
 
 loadMeta();
 
+// ── Selección de mundo ───────────────────────────────────────────────────────
+function renderWorlds() {
+    const container = document.getElementById('worlds-container');
+    container.innerHTML = '';
+
+    WORLDS.forEach((w, idx) => {
+        const unlocked = idx <= meta.worldsCleared;
+        const cleared = idx < meta.worldsCleared;
+        const best = meta.bestStage[w.id] || 0;
+        const card = document.createElement('button');
+        card.className = 'world-card' + (unlocked ? '' : ' locked') + (cleared ? ' cleared' : '');
+        card.style.setProperty('--world-accent', w.border);
+        card.style.setProperty('--world-bg', w.bg);
+        card.disabled = !unlocked;
+        const status = !unlocked ? `🔒 Clear ${WORLDS[idx - 1].name} to unlock`
+            : cleared ? `✓ Cleared · ${w.repeatCoins} 💰 per clear`
+            : best ? `Best: stage ${best}/${w.stages}` : `First clear: ${w.firstClearCoins} 💰 + chest`;
+        card.innerHTML = `
+            <span class="world-icon">${w.icon}</span>
+            <span class="world-num">World ${w.id}</span>
+            <h3>${w.name}</h3>
+            <p>${w.desc}</p>
+            <div class="world-meta">${w.stages} stages · final ${w.finalBoss === 'superboss' ? 'superboss' : 'boss'}</div>
+            <div class="world-status">${status}</div>`;
+        if (unlocked) card.onclick = () => startRun({ mode: 'world', worldIdx: idx });
+        container.appendChild(card);
+    });
+
+    // Modo infinito: se desbloquea al superar el primer mundo
+    const endlessUnlocked = meta.worldsCleared >= 1;
+    const card = document.createElement('button');
+    card.className = 'world-card endless' + (endlessUnlocked ? '' : ' locked');
+    card.disabled = !endlessUnlocked;
+    let best = 0;
+    try { best = parseInt(localStorage.getItem('survivalArcHighScore') || '0', 10) || 0; } catch (e) { /* nada */ }
+    card.innerHTML = `
+        <span class="world-icon">♾️</span>
+        <span class="world-num">Extra mode</span>
+        <h3>Endless</h3>
+        <p>Infinite waves. The map grows after wave 15. Chests every 5 waves.</p>
+        <div class="world-status">${endlessUnlocked ? `Record: ${best.toLocaleString()}` : `🔒 Clear ${WORLDS[0].name} to unlock`}</div>`;
+    if (endlessUnlocked) card.onclick = () => startRun({ mode: 'endless' });
+    container.appendChild(card);
+}
+
 // ── Dibujo del personaje (compartido por la tienda y la partida) ──────────────
 function drawHero(ctx, x, y, r, skin, angle, glow = 18) {
     const k = r / 18; // escala respecto al tamaño del jugador en partida
@@ -659,22 +750,32 @@ renderPreview();
     const MAP_SCALE = 3;        // tamaño del mapa grande respecto a la pantalla
     const SHOOT_COOLDOWN = 400; // ms entre disparos
 
-    const isLargeMapWave = (w) => w > LARGE_MAP_WAVE;
+    // El mapa grande solo existe en el modo infinito
+    const isLargeMapWave = (w) => runMode === 'endless' && w > LARGE_MAP_WAVE;
     // Limita la velocidad de un enemigo a una fracción de la velocidad base del jugador,
     // para que siempre se pueda huir de ellos (los runners, a propósito, pueden ser algo más rápidos)
     const capSpeed = (speed, ratio) => Math.min(speed, PLAYER_SPEED * ratio);
 
+    // Cartas de subida de nivel. Son porcentuales y tienen un máximo de veces (max),
+    // para que ninguna partida se rompa por acumular la misma carta.
     const POWERUPS = [
-        { id: 'dmg', icon: '💥', title: 'Heavy Ammo', desc: '+15 Damage per bullet', apply: () => player.damage += 15 },
-        { id: 'spd', icon: '⚡', title: 'Agility', desc: '+25% Movement speed', apply: () => player.speedMult += 0.25 },
-        { id: 'fire', icon: '🔥', title: 'Rapid Fire', desc: 'Shoot 30% faster', apply: () => player.fireRateMult *= 0.7 },
-        { id: 'hp', icon: '❤️', title: 'Vitality', desc: '+50 Max HP and full heal', apply: () => { player.maxHp += 50; player.hp = player.maxHp; } },
-        { id: 'multi', icon: '🔫', title: 'Multishot', desc: 'Shoot one extra bullet', apply: () => player.multiShot += 1 },
-        { id: 'pierce', icon: '👻', title: 'Piercing', desc: 'Bullets pierce +1 enemy', apply: () => player.pierce += 1 },
-        { id: 'vamp', icon: '🧛', title: 'Vampirism', desc: 'Heal 2 HP per kill', apply: () => player.vampirism += 2 },
-        { id: 'magnet', icon: '🧲', title: 'Magnetism', desc: 'Attract gems from further away', apply: () => player.magnetRadius += 80 },
-        { id: 'tank', icon: '🛡️', title: 'Stone Skin', desc: '+25 Max HP and +10 Damage', apply: () => { player.maxHp += 25; player.hp += 25; player.damage += 10; } },
-        { id: 'exp', icon: '🧠', title: 'Wisdom', desc: 'Gain 50% more Experience', apply: () => player.xpMult += 0.5 },
+        { id: 'dmg', icon: '💥', title: 'Heavy Ammo', desc: '+20% damage', max: 5, apply: () => player.dmgMult += 0.2 },
+        { id: 'spd', icon: '⚡', title: 'Agility', desc: '+10% movement speed', max: 3, apply: () => player.speedMult += 0.10 },
+        { id: 'fire', icon: '🔥', title: 'Rapid Fire', desc: 'Shoot 15% faster', max: 4, apply: () => player.fireRateMult *= 0.85 },
+        {
+            id: 'hp', icon: '❤️', title: 'Vitality', desc: '+20% max HP and heal a bit', max: 4, apply: () => {
+                const add = Math.round(player.maxHp * 0.2);
+                player.maxHp += add;
+                player.hp = Math.min(player.maxHp, player.hp + add + Math.round(player.maxHp * 0.15));
+            }
+        },
+        { id: 'multi', icon: '🔫', title: 'Multishot', desc: '+1 bullet, but -15% damage', max: 3, apply: () => { player.multiShot += 1; player.dmgMult -= 0.15; } },
+        { id: 'pierce', icon: '👻', title: 'Piercing', desc: 'Bullets go through +1 enemy', max: 2, apply: () => player.pierce += 1 },
+        { id: 'vamp', icon: '🧛', title: 'Vampirism', desc: 'Heal 1% of max HP per kill', max: 3, apply: () => player.vampirism += 0.01 },
+        { id: 'magnet', icon: '🧲', title: 'Magnetism', desc: 'Pick up XP from further away', max: 2, apply: () => player.magnetRadius += 70 },
+        { id: 'armor', icon: '🛡️', title: 'Stone Skin', desc: 'Take 8% less damage', max: 3, apply: () => player.armor += 0.08 },
+        { id: 'exp', icon: '🧠', title: 'Wisdom', desc: '+20% experience', max: 2, apply: () => player.xpMult += 0.2 },
+        { id: 'heal', icon: '🩹', title: 'Patch Up', desc: 'Heal 35% of max HP', max: 99, apply: () => player.hp = Math.min(player.maxHp, player.hp + player.maxHp * 0.35) },
     ];
 
     // ── Web Audio API (Sfx) ───────────────────────────────────────────────────────
@@ -757,6 +858,9 @@ renderPreview();
     let hintTimer = 0;          // pista de controles en la primera partida
     let runChests = [];         // cofres ganados en esta partida
     let runBonusCoins = 0;      // monedas extra (cofres que no cabían)
+    let runMode = 'world';      // 'world' (fases fijas) o 'endless'
+    let world = WORLDS[0];      // mundo actual (en modo world)
+    let effWave = 1;            // oleada efectiva para la dificultad (fase + desfase del mundo)
     let joystick = { active: false, id: null, originX: 0, originY: 0, x: 0, y: 0, curX: 0, curY: 0 };
     let keys = {};
     let mouseX = 0, mouseY = 0;
@@ -787,10 +891,15 @@ renderPreview();
         while (xp >= maxXp) {
             xp -= maxXp;
             level++;
-            maxXp = 100 + level * 60; // curva lineal: subes de nivel a menudo durante toda la partida
+            maxXp = xpForLevel(level); // unas 9-10 subidas en un mundo de 10 fases
             pendingLevelUps++;
         }
         if (pendingLevelUps > 0 && arcState === 'playing') triggerLevelUp();
+    }
+
+    // XP necesaria para pasar del nivel L al L+1
+    function xpForLevel(L) {
+        return Math.floor(70 * Math.pow(1.3, L - 1));
     }
 
     // Barajado Fisher-Yates (el sort aleatorio está sesgado)
@@ -811,12 +920,18 @@ renderPreview();
         elLvlOverlay.classList.remove('hidden');
         elPwrUpCont.innerHTML = '';
 
-        shuffle(POWERUPS).slice(0, 3).forEach(p => {
+        // Solo cartas que no han llegado a su máximo; «Patch Up» solo si no quedan otras
+        let pool = POWERUPS.filter(p => p.id !== 'heal' && (player.powerCounts[p.id] || 0) < p.max);
+        if (pool.length < 3) pool.push(POWERUPS.find(p => p.id === 'heal'));
+        shuffle(pool).slice(0, 3).forEach(p => {
+            const owned = player.powerCounts[p.id] || 0;
             const div = document.createElement('div');
             div.className = 'powerup-card';
-            div.innerHTML = `<span class="icon">${p.icon}</span><h3>${p.title}</h3><p>${p.desc}</p>`;
+            const lvlTag = p.max < 99 ? `<span class="pw-lvl">${owned + 1}/${p.max}</span>` : '';
+            div.innerHTML = `<span class="icon">${p.icon}</span><h3>${p.title}</h3><p>${p.desc}</p>${lvlTag}`;
             div.onclick = () => {
                 p.apply();
+                player.powerCounts[p.id] = owned + 1;
                 player.acquiredPowers.push(p);
                 pendingLevelUps--;
                 if (pendingLevelUps > 0) {
@@ -856,13 +971,19 @@ renderPreview();
             x: arcCanvas.width / 2, y: arcCanvas.height / 2,
             vx: 0, vy: 0,
             hp: PLAYER_MAX_HP + bonusHp, maxHp: PLAYER_MAX_HP + bonusHp, invincible: 0, angle: 0,
-            damage: 10 + bonusDmg, speedMult: 1.0 + bonusSpd, multiShot: 0, pierce: 0, vampirism: 0,
+            baseDamage: 10 + bonusDmg, dmgMult: 1.0, armor: 0,
+            speedMult: 1.0 + bonusSpd, multiShot: 0, pierce: 0, vampirism: 0,
             shootCooldown: 0, fireRateMult: 1.0, magnetRadius: 120 + bonusMag, xpMult: 1.0,
             powerCooldown: 0, dashDuration: 0,
             skin: SKINS.find(s => s.id === meta.currentSkin) || SKINS[0],
             power: meta.currentPower,
-            acquiredPowers: []
+            acquiredPowers: [],
+            powerCounts: {}
         };
+        runMode = runConfig.mode;
+        world = runMode === 'world' ? WORLDS[runConfig.worldIdx] : null;
+        document.getElementById('arc-title').textContent = world ? `${world.icon} ${world.name}` : '♾️ Endless';
+        document.getElementById('arc-wave-label').textContent = world ? '🗺️ Stage' : '🌊 Wave';
         bullets = [];
         enemyBullets = [];
         enemies = [];
@@ -870,7 +991,7 @@ renderPreview();
         particles = [];
         wave = 1;
         score = 0;
-        level = 1; xp = 0; maxXp = 160; pendingLevelUps = 0;
+        level = 1; xp = 0; maxXp = xpForLevel(1); pendingLevelUps = 0;
         arcState = 'playing';
         waveDelay = 0; flashAlpha = 0; superBossWarning = 0;
         camera = { x: 0, y: 0 };
@@ -881,6 +1002,7 @@ renderPreview();
         elLvlOverlay.classList.add('hidden');
         pauseOverlay.classList.add('hidden');
         deathOverlay.classList.add('hidden');
+        victoryOverlay.classList.add('hidden');
         spawnWave(wave);
         updateHUD();
         updatePowerButton();
@@ -921,19 +1043,43 @@ renderPreview();
         bullets.push({
             x: player.x, y: player.y,
             vx: Math.cos(angle) * (BULLET_SPEED * 0.7), vy: Math.sin(angle) * (BULLET_SPEED * 0.7),
-            isSuper: true, r: 40, damage: player.damage * 5, pierce: 999, hitList: []
+            isSuper: true, r: 40, damage: playerDamage() * 5, pierce: 999, hitList: []
         });
     }
 
-    function spawnWave(w) {
-        // Escalado de dificultad mayor
-        let count = 4 + Math.floor(w * 2.5);
-        const isLargeMap = isLargeMapWave(w);
-        let hasSuperBoss = (w % 15 === 0);
-        let hasBoss = (!hasSuperBoss && w % 10 === 0);
-        let hasMiniBoss = (!hasSuperBoss && !hasBoss && w % 5 === 0);
+    // Qué tiene una oleada: en un mundo, el jefe va al final y el miniboss a mitad
+    function waveKind(stage) {
+        if (runMode === 'world') {
+            const isFinal = stage === world.stages;
+            const isMid = stage === Math.ceil(world.stages / 2);
+            return {
+                superboss: isFinal && world.finalBoss === 'superboss',
+                boss: isFinal && world.finalBoss === 'boss',
+                miniboss: isMid,
+                elite: !isFinal && !isMid && stage % 3 === 0,
+            };
+        }
+        const superboss = stage % 15 === 0;
+        const boss = !superboss && stage % 10 === 0;
+        const miniboss = !superboss && !boss && stage % 5 === 0;
+        return { superboss, boss, miniboss, elite: !superboss && !boss && !miniboss && stage % 3 === 0 && stage > 1 };
+    }
 
-        let hasElite = (!hasSuperBoss && !hasBoss && !hasMiniBoss && w % 3 === 0 && w > 1);
+    function playerDamage() {
+        return player.baseDamage * Math.max(0.3, player.dmgMult);
+    }
+
+    function spawnWave(stage) {
+        const kind = waveKind(stage);
+        // La dificultad usa la oleada efectiva: en el mundo 2 la fase 1 equivale a la oleada 7
+        const w = runMode === 'world' ? stage + world.waveOffset : stage;
+        effWave = w;
+        let count = 4 + Math.floor(w * 2.5);
+        const isLargeMap = isLargeMapWave(stage);
+        let hasSuperBoss = kind.superboss;
+        let hasBoss = kind.boss;
+        let hasMiniBoss = kind.miniboss;
+        let hasElite = kind.elite;
 
         if (hasSuperBoss) { count = Math.max(1, Math.floor(count * 0.2)); superBossWarning = 3000; }
         else if (hasBoss) count = Math.max(2, Math.floor(count * 0.4));
@@ -952,7 +1098,7 @@ renderPreview();
                 x: sx, y: sy,
                 hp: ENEMY_MAX_HP * 45 + w * 80, maxHp: ENEMY_MAX_HP * 45 + w * 80,
                 speed: capSpeed(ENEMY_BASE_SPEED * 1.4 + w * 0.025, 0.8), angle: 0,
-                type: 'superboss', subType: st, r: 65, dmg: 75, xpDrop: 3500, color: '#f43f5e',
+                type: 'superboss', subType: st, r: 65, dmg: 75, xpDrop: 250, color: '#f43f5e',
                 cooldown: 0, phaseTimer: 0, dash: 0, points: 5000 + w * 100
             });
         } else if (hasBoss) {
@@ -964,7 +1110,7 @@ renderPreview();
                 x: sx || 400, y: sy || 50,
                 hp: ENEMY_MAX_HP * 25 + w * 50, maxHp: ENEMY_MAX_HP * 25 + w * 50,
                 speed: capSpeed(ENEMY_BASE_SPEED * 1.25 + w * 0.025, 0.8), angle: 0,
-                type: 'boss', subType: st, r: 40, dmg: 60, xpDrop: 2000, color: '#a855f7',
+                type: 'boss', subType: st, r: 40, dmg: 60, xpDrop: 150, color: '#a855f7',
                 cooldown: 0, phaseTimer: 0, dash: 0, points: 2000 + w * 50
             });
         } else if (hasMiniBoss) {
@@ -974,7 +1120,7 @@ renderPreview();
                 x: Math.random() > 0.5 ? 40 : arcCanvas.width - 40, y: arcCanvas.height / 2,
                 hp: ENEMY_MAX_HP * 10 + w * 30, maxHp: ENEMY_MAX_HP * 10 + w * 30,
                 speed: capSpeed(ENEMY_BASE_SPEED * 1.2 + w * 0.03, 0.8), angle: 0,
-                type: 'miniboss', subType: st, r: 30, dmg: 50, xpDrop: 800, color: '#eab308',
+                type: 'miniboss', subType: st, r: 30, dmg: 50, xpDrop: 60, color: '#eab308',
                 cooldown: 0, phaseTimer: 0, dash: 0, points: 800 + w * 20
             });
         } else if (hasElite) {
@@ -984,21 +1130,21 @@ renderPreview();
                     id: nextEnemyId++, x: Math.random() > 0.5 ? 40 : arcCanvas.width - 40, y: arcCanvas.height / 2,
                     hp: ENEMY_MAX_HP * 4 + w * 25, maxHp: ENEMY_MAX_HP * 4 + w * 25,
                     speed: capSpeed(ENEMY_BASE_SPEED * 1.3 + w * 0.05, 0.9), angle: 0,
-                    type: 'elite_normal', r: 22, dmg: 25 + w * 1.5, xpDrop: 150 + w * 5, points: 150 + w * 5, color: '#7f1d1d', cooldown: 0, phaseTimer: 0, dash: 0
+                    type: 'elite_normal', r: 22, dmg: 25 + w * 1.5, xpDrop: 40 + w * 3, points: 150 + w * 5, color: '#7f1d1d', cooldown: 0, phaseTimer: 0, dash: 0
                 });
             } else if (et === 1) {
                 enemies.push({
                     id: nextEnemyId++, x: Math.random() > 0.5 ? 40 : arcCanvas.width - 40, y: arcCanvas.height / 2,
                     hp: ENEMY_MAX_HP * 3 + w * 20, maxHp: ENEMY_MAX_HP * 3 + w * 20,
                     speed: capSpeed(ENEMY_BASE_SPEED * 1.0 + w * 0.06, 0.7), angle: 0,
-                    type: 'elite_shooter', r: 18, dmg: 22 + w * 1.5, xpDrop: 150 + w * 5, points: 150 + w * 5, color: '#0369a1', cooldown: 600, phaseTimer: 0, dash: 0
+                    type: 'elite_shooter', r: 18, dmg: 22 + w * 1.5, xpDrop: 40 + w * 3, points: 150 + w * 5, color: '#0369a1', cooldown: 600, phaseTimer: 0, dash: 0
                 });
             } else {
                 enemies.push({
                     id: nextEnemyId++, x: Math.random() > 0.5 ? 40 : arcCanvas.width - 40, y: arcCanvas.height / 2,
                     hp: ENEMY_MAX_HP * 2 + w * 15, maxHp: ENEMY_MAX_HP * 2 + w * 15,
                     speed: capSpeed(ENEMY_BASE_SPEED * 2.8 + w * 0.15, 1.2), angle: 0,
-                    type: 'elite_runner', r: 14, dmg: 25 + w * 1.5, xpDrop: 150 + w * 5, points: 150 + w * 5, color: '#c2410c', cooldown: 0, phaseTimer: 0, dash: 0
+                    type: 'elite_runner', r: 14, dmg: 25 + w * 1.5, xpDrop: 40 + w * 3, points: 150 + w * 5, color: '#c2410c', cooldown: 0, phaseTimer: 0, dash: 0
                 });
             }
         }
@@ -1032,7 +1178,7 @@ renderPreview();
                     x: ex, y: ey,
                     hp: ENEMY_MAX_HP * 1.0 + w * 5, maxHp: ENEMY_MAX_HP * 1.0 + w * 5,
                     speed: capSpeed(ENEMY_BASE_SPEED * 0.8 + w * 0.07, 0.7), angle: 0,
-                    type: 'shooter', r: ENEMY_RADIUS, dmg: 15 + w, xpDrop: 20 + w * 4, points: 50 + w * 5, color: '#0ea5e9',
+                    type: 'shooter', r: ENEMY_RADIUS, dmg: 15 + w, xpDrop: 10 + w, points: 50 + w * 5, color: '#0ea5e9',
                     cooldown: Math.random() * 1500 + 800
                 });
             } else if (rnd < probShooter + probRunner && w >= 2) {
@@ -1042,7 +1188,7 @@ renderPreview();
                     x: ex, y: ey,
                     hp: ENEMY_MAX_HP * 0.6 + w * 3, maxHp: ENEMY_MAX_HP * 0.6 + w * 3,
                     speed: capSpeed(ENEMY_BASE_SPEED * 2.0 + w * 0.12, 1.15), angle: 0,
-                    type: 'runner', r: ENEMY_RADIUS * 0.75, dmg: 12 + w, xpDrop: 15 + w * 2, points: 30 + w * 3, color: '#f97316'
+                    type: 'runner', r: ENEMY_RADIUS * 0.75, dmg: 12 + w, xpDrop: 6 + w, points: 30 + w * 3, color: '#f97316'
                 });
             } else {
                 // Normal (Aumentado)
@@ -1051,7 +1197,7 @@ renderPreview();
                     x: ex, y: ey,
                     hp: ENEMY_MAX_HP + w * 12, maxHp: ENEMY_MAX_HP + w * 12, // más vida
                     speed: capSpeed(ENEMY_BASE_SPEED + w * 0.2, 0.85), angle: 0,
-                    type: 'normal', r: ENEMY_RADIUS, dmg: 15 + w, xpDrop: 15 + w * 3, points: 20 + w * 2, color: '#ef4444'
+                    type: 'normal', r: ENEMY_RADIUS, dmg: 15 + w, xpDrop: 8 + w, points: 20 + w * 2, color: '#ef4444'
                 });
             }
         }
@@ -1090,7 +1236,7 @@ renderPreview();
     // Un único sitio para recibir daño, venga de un choque o de una bala
     function damagePlayer(amount) {
         if (player.invincible > 0 || arcState !== 'playing') return;
-        player.hp -= amount;
+        player.hp -= amount * (1 - Math.min(0.5, player.armor));
         player.invincible = 800;
         flashAlpha = 0.55;
         shake = Math.max(shake, 10);
@@ -1108,9 +1254,15 @@ renderPreview();
         Sfx.play('death');
         shake = 18;
 
-        // El récord se comprueba ANTES de guardarlo
-        const isNewRecord = score > getHighScore();
-        if (isNewRecord) setHighScore(score, wave);
+        // El récord (infinito) se comprueba ANTES de guardarlo; en mundos se guarda la mejor fase
+        let isNewRecord = false;
+        if (runMode === 'endless') {
+            isNewRecord = score > getHighScore();
+            if (isNewRecord) setHighScore(score, wave);
+        } else {
+            isNewRecord = wave > (meta.bestStage[world.id] || 0);
+            meta.bestStage[world.id] = Math.max(wave, meta.bestStage[world.id] || 0);
+        }
 
         const coinsEarned = Math.floor(score * COINS_PER_SCORE) + runBonusCoins;
         meta.money += coinsEarned;
@@ -1121,8 +1273,41 @@ renderPreview();
         showDeathOverlay(coinsEarned, isNewRecord);
     }
 
+    // Mundo completado: recompensas, cofre y desbloqueo del siguiente
+    function handleVictory() {
+        arcState = 'victory';
+        mouseDown = false;
+        Sfx.play('levelup');
+        const worldIdx = WORLDS.indexOf(world);
+        const firstClear = meta.worldsCleared <= worldIdx;
+        const clearCoins = firstClear ? world.firstClearCoins : world.repeatCoins;
+        const coinsEarned = Math.floor(score * COINS_PER_SCORE) + clearCoins;
+        meta.money += coinsEarned;
+        meta.hasPlayed = true;
+        meta.bestStage[world.id] = world.stages;
+        if (firstClear) meta.worldsCleared = worldIdx + 1;
+        // En la primera victoria, cofre del mundo; al repetir, uno de madera
+        const chest = grantChestOfType(firstClear ? world.chest : 'wooden');
+        saveMeta();
+
+        const next = WORLDS[worldIdx + 1];
+        document.getElementById('victory-title').textContent = `${world.icon} ${world.name} cleared!`;
+        document.getElementById('victory-coins').textContent = `+${coinsEarned.toLocaleString()}`;
+        document.getElementById('victory-chest').textContent = chest
+            ? `${chest.icon} ${chest.name} earned (open it in the shop)`
+            : 'Chest slots full: open your chests to make room';
+        document.getElementById('victory-unlock').textContent = firstClear
+            ? (next ? `🔓 ${next.icon} ${next.name} unlocked!` : '🏆 You cleared every world!') + (worldIdx === 0 ? ' · ♾️ Endless mode unlocked' : '')
+            : '';
+        const nextBtn = document.getElementById('btn-victory-next');
+        nextBtn.classList.toggle('hidden', !next);
+        nextBtn.onclick = () => { victoryOverlay.classList.add('hidden'); runConfig = { mode: 'world', worldIdx: worldIdx + 1 }; arcadeInit(); lastTime = performance.now(); };
+        victoryOverlay.classList.remove('hidden');
+    }
+
     // Al superar una oleada hito se gana un cofre (o monedas si no hay hueco)
     function onWaveCleared() {
+        if (runMode === 'world') return null; // en mundos el cofre llega al completar el mundo
         if (wave % CHEST_MILESTONE !== 0) return null;
         const chest = grantChest(wave);
         if (chest) {
@@ -1331,7 +1516,7 @@ renderPreview();
                     if (e.cooldown <= 0) {
                         e.cooldown = 1800;
                         for (let k = 0; k < 4; k++) {
-                            enemies.push({ id: nextEnemyId++, x: e.x + (Math.random() * 40 - 20), y: e.y + (Math.random() * 40 - 20), hp: ENEMY_MAX_HP + wave * 3, maxHp: ENEMY_MAX_HP + wave * 3, speed: capSpeed(ENEMY_BASE_SPEED + wave * 0.15, 1.0), angle: 0, type: 'runner', r: ENEMY_RADIUS - 3, dmg: 12, xpDrop: 5, points: 5, color: '#ec4899' });
+                            enemies.push({ id: nextEnemyId++, x: e.x + (Math.random() * 40 - 20), y: e.y + (Math.random() * 40 - 20), hp: ENEMY_MAX_HP + effWave * 3, maxHp: ENEMY_MAX_HP + effWave * 3, speed: capSpeed(ENEMY_BASE_SPEED + effWave * 0.15, 1.0), angle: 0, type: 'runner', r: ENEMY_RADIUS - 3, dmg: 12 + effWave * 0.5, xpDrop: 2, points: 5, color: '#ec4899' });
                         }
                     }
                     e.x += (dx / len) * spd; e.y += (dy / len) * spd;
@@ -1392,7 +1577,7 @@ renderPreview();
                 const dx = b.x - e.x, dy = b.y - e.y;
                 const br = b.isSuper ? (b.r || 40) : BULLET_RADIUS;
                 if (dx * dx + dy * dy < (br + e.r) ** 2) {
-                    const dmg = b.isSuper ? b.damage : player.damage;
+                    const dmg = b.isSuper ? b.damage : playerDamage();
                     e.hp -= dmg;
                     b.hitList.push(e.id);
                     Sfx.play('hit');
@@ -1409,7 +1594,7 @@ renderPreview();
                     if (e.hp <= 0) {
                         if (isBig) shake = Math.max(shake, e.type === 'miniboss' ? 8 : 16);
                         score += (e.points || 10);
-                        if (player.vampirism) player.hp = Math.min(player.maxHp, player.hp + player.vampirism);
+                        if (player.vampirism) player.hp = Math.min(player.maxHp, player.hp + player.maxHp * player.vampirism);
                         dropXp(e.x, e.y, Math.floor(e.xpDrop * player.xpMult));
                         for (let k = 0; k < 12; k++) particles.push(makeParticle(e.x, e.y, '#facc15'));
                         enemies.splice(j, 1);
@@ -1445,7 +1630,9 @@ renderPreview();
             return p.life > 0;
         });
 
-        if (enemies.length === 0 && arcState === 'playing') {
+        if (enemies.length === 0 && arcState === 'playing' && runMode === 'world' && wave >= world.stages) {
+            handleVictory();
+        } else if (enemies.length === 0 && arcState === 'playing') {
             arcState = 'waveclear';
             waveDelay = 2500; // ms
             waveClearMsg = onWaveCleared();
@@ -1457,7 +1644,7 @@ renderPreview();
     function updateHUD() {
         const pct = Math.max(0, player.hp / player.maxHp * 100);
         elPlayerBar.style.width = pct + '%';
-        elWave.textContent = wave;
+        elWave.textContent = runMode === 'world' ? `${wave}/${world.stages}` : wave;
         elScore.textContent = score;
         elLevel.textContent = level;
         elXpBar.style.width = Math.min(100, (xp / maxXp) * 100) + '%';
@@ -1472,7 +1659,7 @@ renderPreview();
         arcCtx.clearRect(0, 0, W, H);
 
         // Fondo
-        arcCtx.fillStyle = '#080c14';
+        arcCtx.fillStyle = world ? world.bg : '#080c14';
         arcCtx.fillRect(0, 0, W, H);
 
         // Temblor de cámara: un desplazamiento aleatorio pequeño que se va apagando
@@ -1482,7 +1669,7 @@ renderPreview();
         arcCtx.translate(-camera.x + shakeX, -camera.y + shakeY);
 
         // Fondo cuadriculado
-        arcCtx.strokeStyle = '#111827'; arcCtx.lineWidth = .5;
+        arcCtx.strokeStyle = world ? world.grid : '#111827'; arcCtx.lineWidth = .5;
         const G = 40;
 
         // Dibujar rejilla limitada por el mapa
@@ -1494,7 +1681,7 @@ renderPreview();
         }
 
         // Borde del mapa
-        arcCtx.strokeStyle = '#ef4444'; arcCtx.lineWidth = 4;
+        arcCtx.strokeStyle = world ? world.border : '#ef4444'; arcCtx.lineWidth = 4;
         arcCtx.strokeRect(0, 0, mapW, mapH);
 
         // XP Gems
@@ -1650,11 +1837,13 @@ renderPreview();
             arcCtx.shadowColor = '#22c55e'; arcCtx.shadowBlur = 30;
             arcCtx.fillStyle = '#22c55e';
             arcCtx.font = `bold ${big}px Inter,sans-serif`; arcCtx.textAlign = 'center';
-            arcCtx.fillText(`Wave ${wave} cleared!`, W / 2, H / 2 - 20);
+            arcCtx.fillText(runMode === 'world' ? `Stage ${wave} cleared!` : `Wave ${wave} cleared!`, W / 2, H / 2 - 20);
             arcCtx.shadowBlur = 0;
             arcCtx.fillStyle = '#94a3b8';
             arcCtx.font = `${Math.min(20, W / 22)}px Inter,sans-serif`;
-            arcCtx.fillText(`Wave ${wave + 1} will begin shortly…`, W / 2, H / 2 + 24);
+            const nextLabel = runMode === 'world' && wave + 1 === world.stages ? 'Final stage: the boss is coming…'
+                : `${runMode === 'world' ? 'Stage' : 'Wave'} ${wave + 1} will begin shortly…`;
+            arcCtx.fillText(nextLabel, W / 2, H / 2 + 24);
             if (waveClearMsg) {
                 arcCtx.fillStyle = '#facc15';
                 arcCtx.font = `bold ${Math.min(24, W / 18)}px Inter,sans-serif`;
@@ -1813,6 +2002,7 @@ renderPreview();
     // ── Lógica de Pausa y Muerte ────────────────────────────────────────────────
     const pauseOverlay = document.getElementById('arc-pause-overlay');
     const deathOverlay = document.getElementById('arc-death-overlay');
+    const victoryOverlay = document.getElementById('arc-victory-overlay');
     const pausePowerList = document.getElementById('pause-power-list');
 
     function togglePause() {
@@ -1847,30 +2037,41 @@ renderPreview();
     }
 
     function showDeathOverlay(coinsEarned, isNewRecord) {
-        document.getElementById('death-wave').textContent = wave;
+        document.getElementById('death-wave').textContent = runMode === 'world' ? `stage ${wave}/${world.stages}` : `wave ${wave}`;
         document.getElementById('death-score').textContent = score.toLocaleString();
         document.getElementById('death-coins').textContent = `+${coinsEarned.toLocaleString()}`;
-        document.getElementById('death-new-hs').classList.toggle('hidden', !isNewRecord);
+        const hs = document.getElementById('death-new-hs');
+        hs.textContent = runMode === 'world' ? '👑 NEW BEST STAGE! 👑' : '👑 NEW RECORD! 👑';
+        hs.classList.toggle('hidden', !isNewRecord);
         const chestsEl = document.getElementById('death-chests');
-        chestsEl.textContent = runChests.length
-            ? `Chests earned: ${runChests.map(c => c.icon).join(' ')} (open them in the shop)`
-            : `Clear wave ${CHEST_MILESTONE} to earn a chest`;
+        chestsEl.textContent = runMode === 'world'
+            ? `Clear all ${world.stages} stages to earn the world chest`
+            : runChests.length
+                ? `Chests earned: ${runChests.map(c => c.icon).join(' ')} (open them in the shop)`
+                : `Clear wave ${CHEST_MILESTONE} to earn a chest`;
         deathOverlay.classList.remove('hidden');
     }
 
     // Botones
     safeBindClick('btn-arc-pause', togglePause);
     document.getElementById('btn-arc-resume').addEventListener('click', togglePause);
-    document.getElementById('btn-arc-pause-menu').addEventListener('click', () => {
-        // Abandonar: te quedas con las monedas ganadas hasta ahora, pero no cuenta como récord
-        const coins = Math.floor(score * COINS_PER_SCORE) + runBonusCoins;
-        meta.money += coins;
-        meta.hasPlayed = true;
-        saveMeta();
+    // Abandonar: te quedas con las monedas ganadas hasta ahora, pero no cuenta como récord
+    function abandonRun() {
+        if (arcRAF && (arcState === 'playing' || arcState === 'paused' || arcState === 'levelup' || arcState === 'waveclear')) {
+            meta.money += Math.floor(score * COINS_PER_SCORE) + runBonusCoins;
+            meta.hasPlayed = true;
+            saveMeta();
+        }
         arcState = 'dead';
         arcadeStop();
         pauseOverlay.classList.add('hidden');
-        showScreen('menu', 'left');
+        elLvlOverlay.classList.add('hidden');
+    }
+    window.abandonRun = abandonRun;
+
+    document.getElementById('btn-arc-pause-menu').addEventListener('click', () => {
+        abandonRun();
+        showScreen('shop', 'left');
     });
 
     document.getElementById('btn-arc-death-restart').addEventListener('click', () => {
@@ -1881,7 +2082,10 @@ renderPreview();
     document.getElementById('btn-arc-death-menu').addEventListener('click', () => {
         deathOverlay.classList.add('hidden');
         showScreen('shop', 'left');
-        updateShopUI();
+    });
+    document.getElementById('btn-victory-shop').addEventListener('click', () => {
+        victoryOverlay.classList.add('hidden');
+        showScreen('shop', 'left');
     });
 
     window.renderLeaderboard = renderLeaderboard;
