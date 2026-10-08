@@ -655,6 +655,14 @@ renderPreview();
     const PLAYER_MAX_HP = 100;
     const ENEMY_MAX_HP = 30;
     const DAMAGE_PER_HIT = 20;
+    const LARGE_MAP_WAVE = 15;  // a partir de la oleada siguiente el mapa se agranda y la cámara sigue al jugador
+    const MAP_SCALE = 3;        // tamaño del mapa grande respecto a la pantalla
+    const SHOOT_COOLDOWN = 400; // ms entre disparos
+
+    const isLargeMapWave = (w) => w > LARGE_MAP_WAVE;
+    // Limita la velocidad de un enemigo a una fracción de la velocidad base del jugador,
+    // para que siempre se pueda huir de ellos (los runners, a propósito, pueden ser algo más rápidos)
+    const capSpeed = (speed, ratio) => Math.min(speed, PLAYER_SPEED * ratio);
 
     const POWERUPS = [
         { id: 'dmg', icon: '💥', title: 'Heavy Ammo', desc: '+15 Damage per bullet', apply: () => player.damage += 15 },
@@ -737,7 +745,18 @@ renderPreview();
     let arcState; // 'playing' | 'dead' | 'waveclear' | 'stopped' | 'levelup'
     let player, bullets, enemyBullets, enemies, xpGems, particles, wave, score;
     let superBossWarning = 0;
-    let isMobile = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
+    let waveClearMsg = null;
+    // Modo de control según el último input usado (no según el dispositivo):
+    // así un portátil con pantalla táctil sigue funcionando con ratón
+    let inputMode = window.matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse';
+    let nextEnemyId = 1;
+    let pendingLevelUps = 0;
+    let shake = 0;              // intensidad del temblor de cámara
+    let floatTexts = [];        // números de daño flotantes
+    let bossWarning = null;     // { text, color, time }
+    let hintTimer = 0;          // pista de controles en la primera partida
+    let runChests = [];         // cofres ganados en esta partida
+    let runBonusCoins = 0;      // monedas extra (cofres que no cabían)
     let joystick = { active: false, id: null, originX: 0, originY: 0, x: 0, y: 0, curX: 0, curY: 0 };
     let keys = {};
     let mouseX = 0, mouseY = 0;
@@ -765,34 +784,50 @@ renderPreview();
     function addXp(amount) {
         xp += amount;
         Sfx.play('gem');
-        if (xp >= maxXp) {
+        while (xp >= maxXp) {
             xp -= maxXp;
             level++;
-            maxXp = Math.floor(maxXp * 1.8); // Curva de nivel mucho más exigente
-            triggerLevelUp();
+            maxXp = 100 + level * 60; // curva lineal: subes de nivel a menudo durante toda la partida
+            pendingLevelUps++;
         }
+        if (pendingLevelUps > 0 && arcState === 'playing') triggerLevelUp();
     }
+
+    // Barajado Fisher-Yates (el sort aleatorio está sesgado)
+    function shuffle(arr) {
+        const a = [...arr];
+        for (let i = a.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [a[i], a[j]] = [a[j], a[i]];
+        }
+        return a;
+    }
+
     function triggerLevelUp() {
         Sfx.play('levelup');
         arcState = 'levelup';
-        elLvlDisplay.textContent = level;
+        mouseDown = false;
+        elLvlDisplay.textContent = level - pendingLevelUps + 1;
         elLvlOverlay.classList.remove('hidden');
         elPwrUpCont.innerHTML = '';
 
-        // Pick 3 random powerups
-        const shuffled = [...POWERUPS].sort(() => 0.5 - Math.random());
-        const choices = shuffled.slice(0, 3);
-        choices.forEach(p => {
+        shuffle(POWERUPS).slice(0, 3).forEach(p => {
             const div = document.createElement('div');
             div.className = 'powerup-card';
             div.innerHTML = `<span class="icon">${p.icon}</span><h3>${p.title}</h3><p>${p.desc}</p>`;
             div.onclick = () => {
                 p.apply();
-                if (player.acquiredPowers) player.acquiredPowers.push(p);
+                player.acquiredPowers.push(p);
+                pendingLevelUps--;
+                if (pendingLevelUps > 0) {
+                    triggerLevelUp(); // quedan más subidas de nivel por elegir
+                    return;
+                }
                 elLvlOverlay.classList.add('hidden');
                 arcState = 'playing';
+                lastTime = performance.now();
                 updateHUD();
-                // Añadir inmunidad de 2 segundos al subir de nivel para evitar morir instantáneamente
+                // Inmunidad de 2 segundos al volver para no morir nada más cerrar el menú
                 player.invincible = 2000;
             };
             elPwrUpCont.appendChild(div);
@@ -835,20 +870,34 @@ renderPreview();
         particles = [];
         wave = 1;
         score = 0;
-        level = 1; xp = 0; maxXp = 100;
+        level = 1; xp = 0; maxXp = 160; pendingLevelUps = 0;
         arcState = 'playing';
         waveDelay = 0; flashAlpha = 0; superBossWarning = 0;
         camera = { x: 0, y: 0 };
+        shake = 0; floatTexts = []; bossWarning = null;
+        runChests = []; runBonusCoins = 0;
+        hintTimer = meta.hasPlayed ? 0 : 7000;
+        mouseDown = false;
         elLvlOverlay.classList.add('hidden');
+        pauseOverlay.classList.add('hidden');
+        deathOverlay.classList.add('hidden');
         spawnWave(wave);
         updateHUD();
     }
 
     // Manejo de teclado para superpoderes
     window.addEventListener('keydown', e => {
+        if (!arcRAF) return; // solo durante la partida
         if (e.code === 'Space') {
+            e.preventDefault(); // evita que Espacio pulse el botón que tenga el foco
             activatePower();
+        } else if (e.code === 'Escape' || e.code === 'KeyP') {
+            togglePause();
         }
+    });
+    // Pausa automática al cambiar de pestaña o minimizar
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden && arcState === 'playing') togglePause();
     });
 
     function activatePower() {
@@ -866,11 +915,7 @@ renderPreview();
     }
 
     function spawnSuperBall() {
-        // Disparar en dirección al ratón
-        const isLargeMap = (wave > 15);
-        const worldX = isLargeMap ? (mouseX + camera.x) : mouseX;
-        const worldY = isLargeMap ? (mouseY + camera.y) : mouseY;
-        const angle = Math.atan2(worldY - player.y, worldX - player.x);
+        const angle = inputMode === 'touch' ? player.angle : aimAngleFromScreen(mouseX, mouseY);
 
         bullets.push({
             x: player.x, y: player.y,
@@ -882,7 +927,7 @@ renderPreview();
     function spawnWave(w) {
         // Escalado de dificultad mayor
         let count = 4 + Math.floor(w * 2.5);
-        const isLargeMap = (w > 15);
+        const isLargeMap = isLargeMapWave(w);
         let hasSuperBoss = (w % 15 === 0);
         let hasBoss = (!hasSuperBoss && w % 10 === 0);
         let hasMiniBoss = (!hasSuperBoss && !hasBoss && w % 5 === 0);
@@ -892,38 +937,42 @@ renderPreview();
         if (hasSuperBoss) { count = Math.max(1, Math.floor(count * 0.2)); superBossWarning = 3000; }
         else if (hasBoss) count = Math.max(2, Math.floor(count * 0.4));
 
+        if (hasSuperBoss) bossWarning = { text: '☠ SUPERBOSS INCOMING ☠', color: '#f43f5e', time: 3000 };
+        else if (hasBoss) bossWarning = { text: '⚠ BOSS INCOMING', color: '#a855f7', time: 2500 };
+        else if (hasMiniBoss) bossWarning = { text: '⚠ Miniboss', color: '#eab308', time: 2000 };
+
         // Desoves especiales dependientes de subtipos aleatorios (comportamientos únicos)
         if (hasSuperBoss) {
             let st = Math.random() > 0.5 ? 'bullet_hell' : 'berserker';
-            let sx = (w > 15) ? (camera.x + arcCanvas.width / 2) : (arcCanvas.width / 2);
-            let sy = (w > 15) ? (camera.y + 50) : 50;
+            let sx = isLargeMapWave(w) ? (camera.x + arcCanvas.width / 2) : (arcCanvas.width / 2);
+            let sy = isLargeMapWave(w) ? (camera.y + 50) : 50;
             enemies.push({
-                id: Math.random(),
+                id: nextEnemyId++,
                 x: sx, y: sy,
                 hp: ENEMY_MAX_HP * 45 + w * 80, maxHp: ENEMY_MAX_HP * 45 + w * 80,
-                speed: ENEMY_BASE_SPEED * 1.4 + w * 0.025, angle: 0,
+                speed: capSpeed(ENEMY_BASE_SPEED * 1.4 + w * 0.025, 0.8), angle: 0,
                 type: 'superboss', subType: st, r: 65, dmg: 75, xpDrop: 3500, color: '#f43f5e',
                 cooldown: 0, phaseTimer: 0, dash: 0, points: 5000 + w * 100
             });
         } else if (hasBoss) {
             let st = Math.random() > 0.5 ? 'summoner' : 'spread_shooter';
-            let sx = (w > 15) ? (camera.x + arcCanvas.width / 2) : (arcCanvas.width / 2);
-            let sy = (w > 15) ? (camera.y + 50) : 50;
+            let sx = isLargeMapWave(w) ? (camera.x + arcCanvas.width / 2) : (arcCanvas.width / 2);
+            let sy = isLargeMapWave(w) ? (camera.y + 50) : 50;
             enemies.push({
-                id: Math.random(),
+                id: nextEnemyId++,
                 x: sx || 400, y: sy || 50,
                 hp: ENEMY_MAX_HP * 25 + w * 50, maxHp: ENEMY_MAX_HP * 25 + w * 50,
-                speed: ENEMY_BASE_SPEED * 1.25 + w * 0.025, angle: 0,
+                speed: capSpeed(ENEMY_BASE_SPEED * 1.25 + w * 0.025, 0.8), angle: 0,
                 type: 'boss', subType: st, r: 40, dmg: 60, xpDrop: 2000, color: '#a855f7',
                 cooldown: 0, phaseTimer: 0, dash: 0, points: 2000 + w * 50
             });
         } else if (hasMiniBoss) {
             let st = Math.random() > 0.5 ? 'charger' : 'twin_shooter';
             enemies.push({
-                id: Math.random(),
+                id: nextEnemyId++,
                 x: Math.random() > 0.5 ? 40 : arcCanvas.width - 40, y: arcCanvas.height / 2,
                 hp: ENEMY_MAX_HP * 10 + w * 30, maxHp: ENEMY_MAX_HP * 10 + w * 30,
-                speed: ENEMY_BASE_SPEED * 1.2 + w * 0.03, angle: 0,
+                speed: capSpeed(ENEMY_BASE_SPEED * 1.2 + w * 0.03, 0.8), angle: 0,
                 type: 'miniboss', subType: st, r: 30, dmg: 50, xpDrop: 800, color: '#eab308',
                 cooldown: 0, phaseTimer: 0, dash: 0, points: 800 + w * 20
             });
@@ -931,24 +980,24 @@ renderPreview();
             let et = Math.floor(Math.random() * 3);
             if (et === 0) {
                 enemies.push({
-                    id: Math.random(), x: Math.random() > 0.5 ? 40 : arcCanvas.width - 40, y: arcCanvas.height / 2,
+                    id: nextEnemyId++, x: Math.random() > 0.5 ? 40 : arcCanvas.width - 40, y: arcCanvas.height / 2,
                     hp: ENEMY_MAX_HP * 4 + w * 25, maxHp: ENEMY_MAX_HP * 4 + w * 25,
-                    speed: ENEMY_BASE_SPEED * 1.3 + w * 0.05, angle: 0,
-                    type: 'elite_normal', r: 22, dmg: DAMAGE_PER_HIT * 1.8 + w * 3, xpDrop: 150 + w * 5, points: 150 + w * 5, color: '#7f1d1d', cooldown: 0, phaseTimer: 0, dash: 0
+                    speed: capSpeed(ENEMY_BASE_SPEED * 1.3 + w * 0.05, 0.9), angle: 0,
+                    type: 'elite_normal', r: 22, dmg: 25 + w * 1.5, xpDrop: 150 + w * 5, points: 150 + w * 5, color: '#7f1d1d', cooldown: 0, phaseTimer: 0, dash: 0
                 });
             } else if (et === 1) {
                 enemies.push({
-                    id: Math.random(), x: Math.random() > 0.5 ? 40 : arcCanvas.width - 40, y: arcCanvas.height / 2,
+                    id: nextEnemyId++, x: Math.random() > 0.5 ? 40 : arcCanvas.width - 40, y: arcCanvas.height / 2,
                     hp: ENEMY_MAX_HP * 3 + w * 20, maxHp: ENEMY_MAX_HP * 3 + w * 20,
-                    speed: ENEMY_BASE_SPEED * 1.0 + w * 0.06, angle: 0,
-                    type: 'elite_shooter', r: 18, dmg: DAMAGE_PER_HIT * 1.5 + w * 3, xpDrop: 150 + w * 5, points: 150 + w * 5, color: '#0369a1', cooldown: 600, phaseTimer: 0, dash: 0
+                    speed: capSpeed(ENEMY_BASE_SPEED * 1.0 + w * 0.06, 0.7), angle: 0,
+                    type: 'elite_shooter', r: 18, dmg: 22 + w * 1.5, xpDrop: 150 + w * 5, points: 150 + w * 5, color: '#0369a1', cooldown: 600, phaseTimer: 0, dash: 0
                 });
             } else {
                 enemies.push({
-                    id: Math.random(), x: Math.random() > 0.5 ? 40 : arcCanvas.width - 40, y: arcCanvas.height / 2,
+                    id: nextEnemyId++, x: Math.random() > 0.5 ? 40 : arcCanvas.width - 40, y: arcCanvas.height / 2,
                     hp: ENEMY_MAX_HP * 2 + w * 15, maxHp: ENEMY_MAX_HP * 2 + w * 15,
-                    speed: ENEMY_BASE_SPEED * 2.8 + w * 0.15, angle: 0,
-                    type: 'elite_runner', r: 14, dmg: DAMAGE_PER_HIT * 1.8 + w * 3, xpDrop: 150 + w * 5, points: 150 + w * 5, color: '#c2410c', cooldown: 0, phaseTimer: 0, dash: 0
+                    speed: capSpeed(ENEMY_BASE_SPEED * 2.8 + w * 0.15, 1.2), angle: 0,
+                    type: 'elite_runner', r: 14, dmg: 25 + w * 1.5, xpDrop: 150 + w * 5, points: 150 + w * 5, color: '#c2410c', cooldown: 0, phaseTimer: 0, dash: 0
                 });
             }
         }
@@ -978,50 +1027,52 @@ renderPreview();
             if (rnd < probShooter && w >= 3) {
                 // Shooter: Se mantiene a distancia y dispara
                 enemies.push({
-                    id: Math.random(),
+                    id: nextEnemyId++,
                     x: ex, y: ey,
                     hp: ENEMY_MAX_HP * 1.0 + w * 5, maxHp: ENEMY_MAX_HP * 1.0 + w * 5,
-                    speed: ENEMY_BASE_SPEED * 0.8 + w * 0.07, angle: 0,
-                    type: 'shooter', r: ENEMY_RADIUS, dmg: DAMAGE_PER_HIT + w * 1.2, xpDrop: 20 + w * 4, points: 50 + w * 5, color: '#0ea5e9',
+                    speed: capSpeed(ENEMY_BASE_SPEED * 0.8 + w * 0.07, 0.7), angle: 0,
+                    type: 'shooter', r: ENEMY_RADIUS, dmg: 15 + w, xpDrop: 20 + w * 4, points: 50 + w * 5, color: '#0ea5e9',
                     cooldown: Math.random() * 1500 + 800
                 });
             } else if (rnd < probShooter + probRunner && w >= 2) {
                 // Runner: Muy rápido pero frágil
                 enemies.push({
-                    id: Math.random(),
+                    id: nextEnemyId++,
                     x: ex, y: ey,
                     hp: ENEMY_MAX_HP * 0.6 + w * 3, maxHp: ENEMY_MAX_HP * 0.6 + w * 3,
-                    speed: ENEMY_BASE_SPEED * 2.0 + w * 0.12, angle: 0,
-                    type: 'runner', r: ENEMY_RADIUS * 0.75, dmg: DAMAGE_PER_HIT * 1.0 + w * 1.2, xpDrop: 15 + w * 2, points: 30 + w * 3, color: '#f97316'
+                    speed: capSpeed(ENEMY_BASE_SPEED * 2.0 + w * 0.12, 1.15), angle: 0,
+                    type: 'runner', r: ENEMY_RADIUS * 0.75, dmg: 12 + w, xpDrop: 15 + w * 2, points: 30 + w * 3, color: '#f97316'
                 });
             } else {
                 // Normal (Aumentado)
                 enemies.push({
-                    id: Math.random(),
+                    id: nextEnemyId++,
                     x: ex, y: ey,
                     hp: ENEMY_MAX_HP + w * 12, maxHp: ENEMY_MAX_HP + w * 12, // más vida
-                    speed: ENEMY_BASE_SPEED + w * 0.2, angle: 0, // un poco más rápidos
-                    type: 'normal', r: ENEMY_RADIUS, dmg: DAMAGE_PER_HIT + w * 3, xpDrop: 15 + w * 3, points: 20 + i * 2, color: '#ef4444' // más daño
+                    speed: capSpeed(ENEMY_BASE_SPEED + w * 0.2, 0.85), angle: 0,
+                    type: 'normal', r: ENEMY_RADIUS, dmg: 15 + w, xpDrop: 15 + w * 3, points: 20 + w * 2, color: '#ef4444'
                 });
             }
         }
     }
 
     // ── Disparo ───────────────────────────────────────────────────────────────────
+    // Convierte coordenadas de pantalla (ratón) en un ángulo desde el jugador, teniendo en cuenta la cámara
+    function aimAngleFromScreen(mx, my) {
+        return Math.atan2(my + camera.y - player.y, mx + camera.x - player.x);
+    }
+
     function shoot(mx, my) {
+        shootAngle(aimAngleFromScreen(mx, my));
+    }
+
+    function shootAngle(angle) {
         if (arcState !== 'playing') return;
         if (player.shootCooldown > 0) return;
 
-        player.shootCooldown = 400 * player.fireRateMult;
+        player.shootCooldown = SHOOT_COOLDOWN * player.fireRateMult;
         Sfx.play('shoot');
 
-        // Convertir coordenadas de pantalla a mundo
-        const isLargeMap = (wave > 15);
-        const worldX = isLargeMap ? (mx + camera.x) : mx;
-        const worldY = isLargeMap ? (my + camera.y) : my;
-
-        const dx = worldX - player.x, dy = worldY - player.y;
-        const angle = Math.atan2(dy, dx);
         const ms = player.multiShot;
         for (let i = 0; i <= ms; i++) {
             const offset = (ms === 0) ? 0 : (i - ms / 2) * 0.15;
@@ -1034,24 +1085,52 @@ renderPreview();
         }
     }
 
-    // Interfaz para disparar hacia un ángulo concreto (usado en Auto-Aim mobile)
-    function shootAngle(angle) {
-        if (arcState !== 'playing') return;
-        if (player.shootCooldown > 0) return;
-
-        player.shootCooldown = 400 * player.fireRateMult;
-        Sfx.play('shoot');
-
-        const ms = player.multiShot;
-        for (let i = 0; i <= ms; i++) {
-            const offset = (ms === 0) ? 0 : (i - ms / 2) * 0.15;
-            const a = angle + offset;
-            bullets.push({
-                x: player.x, y: player.y,
-                vx: Math.cos(a) * BULLET_SPEED, vy: Math.sin(a) * BULLET_SPEED,
-                pierce: player.pierce || 0, hitList: []
-            });
+    // ── Daño y muerte del jugador ────────────────────────────────────────────────
+    // Un único sitio para recibir daño, venga de un choque o de una bala
+    function damagePlayer(amount) {
+        if (player.invincible > 0 || arcState !== 'playing') return;
+        player.hp -= amount;
+        player.invincible = 800;
+        flashAlpha = 0.55;
+        shake = Math.max(shake, 10);
+        Sfx.play('hurt');
+        for (let k = 0; k < 8; k++) particles.push(makeParticle(player.x, player.y, '#ef4444'));
+        if (player.hp <= 0) {
+            player.hp = 0;
+            handlePlayerDeath();
         }
+    }
+
+    function handlePlayerDeath() {
+        arcState = 'dead';
+        mouseDown = false;
+        Sfx.play('death');
+        shake = 18;
+
+        // El récord se comprueba ANTES de guardarlo
+        const isNewRecord = score > getHighScore();
+        if (isNewRecord) setHighScore(score, wave);
+
+        const coinsEarned = Math.floor(score * COINS_PER_SCORE) + runBonusCoins;
+        meta.money += coinsEarned;
+        meta.hasPlayed = true;
+        saveMeta();
+
+        updateHUD();
+        showDeathOverlay(coinsEarned, isNewRecord);
+    }
+
+    // Al superar una oleada hito se gana un cofre (o monedas si no hay hueco)
+    function onWaveCleared() {
+        if (wave % CHEST_MILESTONE !== 0) return null;
+        const chest = grantChest(wave);
+        if (chest) {
+            runChests.push(chest);
+            return `${chest.icon} ${chest.name} earned!`;
+        }
+        const bonus = 25 * (wave / CHEST_MILESTONE);
+        runBonusCoins += bonus;
+        return `Chest slots full: +${bonus} 💰 instead`;
     }
 
     // ── Actualización ─────────────────────────────────────────────────────────────
@@ -1069,6 +1148,10 @@ renderPreview();
         }
 
         const factor = dt / (1000 / 60);
+        if (hintTimer > 0) hintTimer -= dt;
+        if (bossWarning) { bossWarning.time -= dt; if (bossWarning.time <= 0) bossWarning = null; }
+        if (shake > 0) shake = Math.max(0, shake - dt * 0.04);
+        floatTexts = floatTexts.filter(t => { t.y -= 0.6 * factor; t.life -= dt; return t.life > 0; });
 
         // Mover XP
         xpGems = xpGems.filter(g => {
@@ -1087,16 +1170,17 @@ renderPreview();
         });
 
         // Movimiento del jugador
-        let kx = 0, ky = 0;
+        // kx, ky: dirección deseada; moveAmount: cuánto (1 con teclado, 0..1 con joystick)
+        let kx = 0, ky = 0, moveAmount = 1;
 
-        if (isMobile && joystick.active) {
-            let maxDist = 45;
-            let ang = Math.atan2(joystick.y, joystick.x);
-            let dist = Math.sqrt(joystick.x * joystick.x + joystick.y * joystick.y);
-            let normalizedDist = Math.min(dist, maxDist) / maxDist;
-
-            kx = Math.cos(ang) * normalizedDist;
-            ky = Math.sin(ang) * normalizedDist;
+        if (inputMode === 'touch' && joystick.active) {
+            const maxDist = 45;
+            const dist = Math.hypot(joystick.x, joystick.y);
+            if (dist > 4) { // pequeña zona muerta
+                kx = joystick.x / dist;
+                ky = joystick.y / dist;
+                moveAmount = Math.min(dist, maxDist) / maxDist;
+            }
         } else {
             if (keys['ArrowLeft'] || keys['a'] || keys['A']) kx -= 1;
             if (keys['ArrowRight'] || keys['d'] || keys['D']) kx += 1;
@@ -1105,7 +1189,7 @@ renderPreview();
         }
 
         if (kx !== 0 || ky !== 0) {
-            const klen = Math.sqrt(kx * kx + ky * ky);
+            const klen = Math.hypot(kx, ky);
             player.vx = kx / klen;
             player.vy = ky / klen;
         } else if (player.dashDuration <= 0) {
@@ -1113,20 +1197,20 @@ renderPreview();
             player.vy = 0;
         }
 
-        const isLargeMap = (wave > 15);
-        const mapW = isLargeMap ? arcCanvas.width * 3 : arcCanvas.width;
-        const mapH = isLargeMap ? arcCanvas.height * 3 : arcCanvas.height;
+        const isLargeMap = isLargeMapWave(wave);
+        const mapW = isLargeMap ? arcCanvas.width * MAP_SCALE : arcCanvas.width;
+        const mapH = isLargeMap ? arcCanvas.height * MAP_SCALE : arcCanvas.height;
 
         let spd = PLAYER_SPEED * player.speedMult;
         if (player.dashDuration > 0) {
             spd *= 4;
+            moveAmount = 1;
             player.dashDuration -= dt;
         }
 
         if (player.vx !== 0 || player.vy !== 0) {
-            const moveMult = isMobile ? Math.min(Math.sqrt(kx * kx + ky * ky) / 45, 1) : 1;
-            player.x = Math.max(PLAYER_RADIUS, Math.min(mapW - PLAYER_RADIUS, player.x + player.vx * spd * factor * moveMult));
-            player.y = Math.max(PLAYER_RADIUS, Math.min(mapH - PLAYER_RADIUS, player.y + player.vy * spd * factor * moveMult));
+            player.x = Math.max(PLAYER_RADIUS, Math.min(mapW - PLAYER_RADIUS, player.x + player.vx * spd * factor * moveAmount));
+            player.y = Math.max(PLAYER_RADIUS, Math.min(mapH - PLAYER_RADIUS, player.y + player.vy * spd * factor * moveAmount));
         }
 
         if (player.powerCooldown > 0) player.powerCooldown -= dt;
@@ -1143,10 +1227,8 @@ renderPreview();
             camera.y = 0;
         }
 
-        if (!isMobile) {
-            const worldMX = isLargeMap ? (mouseX + camera.x) : mouseX;
-            const worldMY = isLargeMap ? (mouseY + camera.y) : mouseY;
-            player.angle = Math.atan2(worldMY - player.y, worldMX - player.x);
+        if (inputMode === 'mouse') {
+            player.angle = aimAngleFromScreen(mouseX, mouseY);
             // Disparo continuo al mantener el ratón pulsado
             if (mouseDown) shoot(mouseX, mouseY);
         } else {
@@ -1185,18 +1267,11 @@ renderPreview();
             eb.x += eb.vx * factor;
             eb.y += eb.vy * factor;
 
-            // Colision de bala enemiga con jugador
+            // Colisión de bala enemiga con jugador
             if (player.invincible <= 0) {
                 const dx = player.x - eb.x, dy = player.y - eb.y;
                 if (dx * dx + dy * dy < (PLAYER_RADIUS + eb.r) ** 2) {
-                    player.hp -= eb.dmg;
-                    player.invincible = 800;
-                    flashAlpha = 0.55;
-                    for (let k = 0; k < 8; k++) particles.push(makeParticle(player.x, player.y, '#ef4444'));
-                    if (player.hp <= 0) {
-                        player.hp = 0;
-                        arcState = 'dead';
-                    }
+                    damagePlayer(eb.dmg);
                     return false; // se destruye la bala
                 }
             }
@@ -1255,7 +1330,7 @@ renderPreview();
                     if (e.cooldown <= 0) {
                         e.cooldown = 1800;
                         for (let k = 0; k < 4; k++) {
-                            enemies.push({ id: Math.random(), x: e.x + (Math.random() * 40 - 20), y: e.y + (Math.random() * 40 - 20), hp: ENEMY_MAX_HP + wave * 3, maxHp: ENEMY_MAX_HP + wave * 3, speed: ENEMY_BASE_SPEED + wave * 0.15, angle: 0, type: 'runner', r: ENEMY_RADIUS - 3, dmg: DAMAGE_PER_HIT * 0.6, xpDrop: 5, color: '#ec4899' });
+                            enemies.push({ id: nextEnemyId++, x: e.x + (Math.random() * 40 - 20), y: e.y + (Math.random() * 40 - 20), hp: ENEMY_MAX_HP + wave * 3, maxHp: ENEMY_MAX_HP + wave * 3, speed: capSpeed(ENEMY_BASE_SPEED + wave * 0.15, 1.0), angle: 0, type: 'runner', r: ENEMY_RADIUS - 3, dmg: 12, xpDrop: 5, points: 5, color: '#ec4899' });
                         }
                     }
                     e.x += (dx / len) * spd; e.y += (dy / len) * spd;
@@ -1316,12 +1391,22 @@ renderPreview();
                 const dx = b.x - e.x, dy = b.y - e.y;
                 const br = b.isSuper ? (b.r || 40) : BULLET_RADIUS;
                 if (dx * dx + dy * dy < (br + e.r) ** 2) {
-                    e.hp -= (b.isSuper ? b.damage : player.damage);
+                    const dmg = b.isSuper ? b.damage : player.damage;
+                    e.hp -= dmg;
                     b.hitList.push(e.id);
                     Sfx.play('hit');
                     for (let k = 0; k < 4; k++) particles.push(makeParticle(e.x, e.y, e.color));
+                    if (floatTexts.length < 60) {
+                        floatTexts.push({ x: e.x + (Math.random() * 16 - 8), y: e.y - e.r, text: Math.round(dmg), life: 600 });
+                    }
+                    // Retroceso: los enemigos pequeños se empujan, los jefes casi nada
+                    const isBig = ['boss', 'superboss', 'miniboss'].includes(e.type);
+                    const kb = isBig ? 0.5 : 6;
+                    const bl = Math.hypot(b.vx, b.vy) || 1;
+                    e.x += (b.vx / bl) * kb; e.y += (b.vy / bl) * kb;
 
                     if (e.hp <= 0) {
+                        if (isBig) shake = Math.max(shake, e.type === 'miniboss' ? 8 : 16);
                         score += (e.points || 10);
                         if (player.vampirism) player.hp = Math.min(player.maxHp, player.hp + player.vampirism);
                         dropXp(e.x, e.y, Math.floor(e.xpDrop * player.xpMult));
@@ -1346,20 +1431,7 @@ renderPreview();
                 const e = enemies[j];
                 const dx = player.x - e.x, dy = player.y - e.y;
                 if (dx * dx + dy * dy < (PLAYER_RADIUS + e.r - 4) ** 2) {
-                    player.hp -= e.dmg;
-                    player.invincible = 800; // 800ms
-                    flashAlpha = 0.55;
-                    Sfx.play('hurt');
-                    for (let k = 0; k < 8; k++) particles.push(makeParticle(player.x, player.y, '#ef4444'));
-                    if (player.hp <= 0) {
-                        player.hp = 0;
-                        arcState = 'dead';
-                        Sfx.play('death');
-                        grantRandomChest();
-                        saveHighScore();
-                        saveMeta();
-                        showDeathOverlay();
-                    }
+                    damagePlayer(e.dmg);
                     break;
                 }
             }
@@ -1367,14 +1439,15 @@ renderPreview();
 
         // Actualizar partículas
         particles = particles.filter(p => {
-            p.x += p.vx; p.y += p.vy;
-            p.life -= p.decay;
+            p.x += p.vx * factor; p.y += p.vy * factor;
+            p.life -= p.decay * factor;
             return p.life > 0;
         });
 
         if (enemies.length === 0 && arcState === 'playing') {
             arcState = 'waveclear';
             waveDelay = 2500; // ms
+            waveClearMsg = onWaveCleared();
         }
 
         updateHUD();
@@ -1392,7 +1465,7 @@ renderPreview();
     // ── Render ────────────────────────────────────────────────────────────────────
     function arcadeRender() {
         const W = arcCanvas.width, H = arcCanvas.height;
-        const isLargeMap = (wave > 15);
+        const isLargeMap = isLargeMapWave(wave);
         const mapW = isLargeMap ? W * 3 : W;
         const mapH = isLargeMap ? H * 3 : H;
         arcCtx.clearRect(0, 0, W, H);
