@@ -883,6 +883,7 @@ renderPreview();
         deathOverlay.classList.add('hidden');
         spawnWave(wave);
         updateHUD();
+        updatePowerButton();
     }
 
     // Manejo de teclado para superpoderes
@@ -1474,8 +1475,11 @@ renderPreview();
         arcCtx.fillStyle = '#080c14';
         arcCtx.fillRect(0, 0, W, H);
 
+        // Temblor de cámara: un desplazamiento aleatorio pequeño que se va apagando
+        const shakeX = shake > 0 ? (Math.random() - 0.5) * shake : 0;
+        const shakeY = shake > 0 ? (Math.random() - 0.5) * shake : 0;
         arcCtx.save();
-        if (isLargeMap) arcCtx.translate(-camera.x, -camera.y);
+        arcCtx.translate(-camera.x + shakeX, -camera.y + shakeY);
 
         // Fondo cuadriculado
         arcCtx.strokeStyle = '#111827'; arcCtx.lineWidth = .5;
@@ -1581,7 +1585,57 @@ renderPreview();
             arcCtx.stroke();
         }
 
+        // Números de daño
+        arcCtx.textAlign = 'center';
+        arcCtx.font = 'bold 14px Inter,sans-serif';
+        for (const t of floatTexts) {
+            arcCtx.globalAlpha = Math.min(1, t.life / 300);
+            arcCtx.fillStyle = '#fde68a';
+            arcCtx.fillText(t.text, t.x, t.y);
+        }
+        arcCtx.globalAlpha = 1;
+
         arcCtx.restore();
+
+        // Joystick táctil visible
+        if (inputMode === 'touch' && joystick.active) {
+            arcCtx.strokeStyle = 'rgba(255,255,255,0.25)'; arcCtx.lineWidth = 3;
+            arcCtx.beginPath(); arcCtx.arc(joystick.originX, joystick.originY, 45, 0, Math.PI * 2); arcCtx.stroke();
+            const d = Math.hypot(joystick.x, joystick.y) || 1;
+            const m = Math.min(d, 45);
+            arcCtx.fillStyle = 'rgba(255,255,255,0.35)';
+            arcCtx.beginPath();
+            arcCtx.arc(joystick.originX + joystick.x / d * m, joystick.originY + joystick.y / d * m, 20, 0, Math.PI * 2);
+            arcCtx.fill();
+        }
+
+        const big = Math.min(42, W / 12);
+
+        // Aviso de jefe
+        if (bossWarning && arcState !== 'waveclear') {
+            const pulse = 0.6 + 0.4 * Math.sin(Date.now() / 120);
+            arcCtx.globalAlpha = Math.min(1, bossWarning.time / 500) * pulse;
+            arcCtx.textAlign = 'center';
+            arcCtx.shadowColor = bossWarning.color; arcCtx.shadowBlur = 25;
+            arcCtx.fillStyle = bossWarning.color;
+            arcCtx.font = `bold ${big}px Inter,sans-serif`;
+            arcCtx.fillText(bossWarning.text, W / 2, H * 0.22);
+            arcCtx.shadowBlur = 0;
+            arcCtx.globalAlpha = 1;
+        }
+
+        // Pista de controles en la primera partida
+        if (hintTimer > 0 && arcState === 'playing') {
+            arcCtx.globalAlpha = Math.min(1, hintTimer / 800);
+            arcCtx.textAlign = 'center';
+            arcCtx.fillStyle = '#e2e8f0';
+            arcCtx.font = `600 ${Math.min(20, W / 22)}px Inter,sans-serif`;
+            const lines = inputMode === 'touch'
+                ? ['Drag anywhere to move', 'You shoot automatically']
+                : ['WASD / Arrows to move', 'Hold left click to shoot', 'Esc to pause'];
+            lines.forEach((l, i) => arcCtx.fillText(l, W / 2, H * 0.68 + i * 28));
+            arcCtx.globalAlpha = 1;
+        }
 
         // Flash rojo al recibir daño (fuera del transform de cámara para cubrir toda la pantalla)
         if (flashAlpha > 0) {
@@ -1595,26 +1649,29 @@ renderPreview();
             arcCtx.fillRect(0, 0, W, H);
             arcCtx.shadowColor = '#22c55e'; arcCtx.shadowBlur = 30;
             arcCtx.fillStyle = '#22c55e';
-            arcCtx.font = 'bold 42px Inter,sans-serif'; arcCtx.textAlign = 'center';
+            arcCtx.font = `bold ${big}px Inter,sans-serif`; arcCtx.textAlign = 'center';
             arcCtx.fillText(`Wave ${wave} cleared!`, W / 2, H / 2 - 20);
             arcCtx.shadowBlur = 0;
             arcCtx.fillStyle = '#94a3b8';
-            arcCtx.font = '20px Inter,sans-serif';
+            arcCtx.font = `${Math.min(20, W / 22)}px Inter,sans-serif`;
             arcCtx.fillText(`Wave ${wave + 1} will begin shortly…`, W / 2, H / 2 + 24);
+            if (waveClearMsg) {
+                arcCtx.fillStyle = '#facc15';
+                arcCtx.font = `bold ${Math.min(24, W / 18)}px Inter,sans-serif`;
+                arcCtx.fillText(waveClearMsg, W / 2, H / 2 + 64);
+            }
         }
-
-        // El texto de muerte en canvas lo hemos quitado para usar el DOM overlay
     }
 
-    // Guarda la puntuación actual y siempre sube al ranking global
-    function saveHighScore() {
-        const hiStr = localStorage.getItem('survivalArcHighScore');
-        let hiScore = hiStr ? parseInt(hiStr) : 0;
-        if (score > hiScore) {
-            localStorage.setItem('survivalArcHighScore', score.toString());
-        }
-        // Siempre intentar subir al ranking global
-        saveToLeaderboard(score, wave);
+    // ── Récord local (el ranking global vuelve cuando se rehaga la base de datos) ──
+    function getHighScore() {
+        try { return parseInt(localStorage.getItem('survivalArcHighScore') || '0', 10) || 0; } catch (e) { return 0; }
+    }
+    function setHighScore(newScore, newWave) {
+        try {
+            localStorage.setItem('survivalArcHighScore', String(newScore));
+            localStorage.setItem('survivalArcHighWave', String(newWave));
+        } catch (e) { /* almacenamiento bloqueado */ }
     }
 
     // ── Loop principal ────────────────────────────────────────────────────────────
@@ -1648,177 +1705,109 @@ renderPreview();
     // ── Ratón ─────────────────────────────────────────────────────────────────────
     let mouseDown = false;
 
+    function setInputMode(mode) {
+        if (inputMode === mode) return;
+        inputMode = mode;
+        updatePowerButton();
+    }
+
     arcCanvas.addEventListener('mousemove', e => {
-        if (isMobile) return;
         const r = arcCanvas.getBoundingClientRect();
         mouseX = e.clientX - r.left;
         mouseY = e.clientY - r.top;
+        setInputMode('mouse');
     });
     arcCanvas.addEventListener('mousedown', e => {
-        if (isMobile) return;
+        if (e.button !== 0) return;
+        setInputMode('mouse');
         mouseDown = true;
         const r = arcCanvas.getBoundingClientRect();
-        shoot(e.clientX - r.left, e.clientY - r.top);
+        mouseX = e.clientX - r.left;
+        mouseY = e.clientY - r.top;
+        shoot(mouseX, mouseY);
     });
-    arcCanvas.addEventListener('mouseup', () => { mouseDown = false; });
-    arcCanvas.addEventListener('mouseleave', () => { mouseDown = false; });
+    window.addEventListener('mouseup', () => { mouseDown = false; });
+    window.addEventListener('blur', () => { mouseDown = false; keys = {}; });
 
     // ── Eventos Táctiles (Joystick móvil) ──────────────────────────────────────────
+    function touchPos(t) {
+        const r = arcCanvas.getBoundingClientRect();
+        return { x: t.clientX - r.left, y: t.clientY - r.top };
+    }
+
     arcCanvas.addEventListener('touchstart', e => {
-        if (!isMobile) return;
-        if (e.cancelable) e.preventDefault();
-        for (let i = 0; i < e.changedTouches.length; i++) {
-            let t = e.changedTouches[i];
-            if (!joystick.active) {
-                const r = arcCanvas.getBoundingClientRect();
-                joystick.active = true;
-                joystick.id = t.identifier;
-                joystick.originX = t.clientX - r.left;
-                joystick.originY = t.clientY - r.top;
-                joystick.curX = joystick.originX;
-                joystick.curY = joystick.originY;
-                joystick.x = 0;
-                joystick.y = 0;
-            }
+        setInputMode('touch');
+        mouseDown = false;
+        if (e.cancelable) e.preventDefault(); // evita también los clics de ratón simulados
+        for (const t of e.changedTouches) {
+            if (joystick.active) break;
+            const p = touchPos(t);
+            joystick.active = true;
+            joystick.id = t.identifier;
+            joystick.originX = p.x; joystick.originY = p.y;
+            joystick.x = 0; joystick.y = 0;
         }
     }, { passive: false });
 
     arcCanvas.addEventListener('touchmove', e => {
-        if (!isMobile || !joystick.active) return;
+        if (!joystick.active) return;
         if (e.cancelable) e.preventDefault();
-        for (let i = 0; i < e.changedTouches.length; i++) {
-            let t = e.changedTouches[i];
-            if (t.identifier === joystick.id) {
-                const r = arcCanvas.getBoundingClientRect();
-                joystick.curX = t.clientX - r.left;
-                joystick.curY = t.clientY - r.top;
-                joystick.x = joystick.curX - joystick.originX;
-                joystick.y = joystick.curY - joystick.originY;
-            }
+        for (const t of e.changedTouches) {
+            if (t.identifier !== joystick.id) continue;
+            const p = touchPos(t);
+            joystick.x = p.x - joystick.originX;
+            joystick.y = p.y - joystick.originY;
         }
     }, { passive: false });
 
     const endTouch = (e) => {
-        if (!isMobile || !joystick.active) return;
-        for (let i = 0; i < e.changedTouches.length; i++) {
-            let t = e.changedTouches[i];
+        if (!joystick.active) return;
+        for (const t of e.changedTouches) {
             if (t.identifier === joystick.id) {
                 joystick.active = false;
                 joystick.id = null;
-                joystick.x = 0;
-                joystick.y = 0;
+                joystick.x = 0; joystick.y = 0;
             }
         }
     };
     arcCanvas.addEventListener('touchend', endTouch);
     arcCanvas.addEventListener('touchcancel', endTouch);
 
-    // Botón reiniciar fue reemplazado por el botón y menú de pausa.
+    // ── Botón táctil del superpoder ───────────────────────────────────────────────
+    const powerBtn = document.getElementById('btn-arc-power');
+    function updatePowerButton() {
+        if (!powerBtn) return;
+        const power = SUPERPOWERS_DATA.find(p => p.id === meta.currentPower);
+        powerBtn.classList.toggle('hidden', !(inputMode === 'touch' && power));
+        if (power) powerBtn.textContent = power.icon;
+    }
+    if (powerBtn) {
+        powerBtn.addEventListener('touchstart', e => {
+            e.preventDefault();
+            e.stopPropagation();
+            activatePower();
+        }, { passive: false });
+        powerBtn.addEventListener('click', activatePower);
+    }
 
     // ── Resize ────────────────────────────────────────────────────────────────────
     window.addEventListener('resize', () => {
-        if (arcRAF) {
-            resizeArcCanvas();
-            if (player) {
-                player.x = Math.min(player.x, arcCanvas.width - PLAYER_RADIUS);
-                player.y = Math.min(player.y, arcCanvas.height - PLAYER_RADIUS);
-            }
-        }
+        if (!arcRAF) return;
+        resizeArcCanvas();
+        if (!player) return;
+        // Limitar al tamaño del mapa actual (que en el mapa grande es mayor que la pantalla)
+        const scale = isLargeMapWave(wave) ? MAP_SCALE : 1;
+        player.x = Math.min(player.x, arcCanvas.width * scale - PLAYER_RADIUS);
+        player.y = Math.min(player.y, arcCanvas.height * scale - PLAYER_RADIUS);
     });
 
-    // ── Clasificación ────────────────────────────────────────────────────────────
-    // ── Clasificación Global (Supabase) ──────────────────────────────────────────
-    function initLeaderboard() {
-        // La tabla ya está configurada en la base de datos
-    }
-
-    async function saveToLeaderboard(newScore, newWave) {
-        if (!sbClient) return;
-        const playerName = localStorage.getItem('survivalPlayerName');
-        if (!playerName) return;
-
-        try {
-            // 1. Buscar la entrada más alta de este jugador
-            const { data: existingList, error: selectError } = await sbClient
-                .from('leaderboard')
-                .select('*')
-                .eq('player_name', playerName)
-                .order('score', { ascending: false });
-
-            if (selectError) throw selectError;
-
-            if (existingList && existingList.length > 0) {
-                const bestEntry = existingList[0];
-                // 2. Si el nuevo score es mejor, actualizamos la mejor entrada existente
-                if (newScore > bestEntry.score) {
-                    await sbClient
-                        .from('leaderboard')
-                        .update({ score: newScore, wave: newWave || 1 })
-                        .eq('id', bestEntry.id);
-                }
-                // Si había más de una entrada (duplicados antiguos), el ranking global se limpia solo al mostrar el Top 10 mejorado
-            } else {
-                // 3. Si no existe, insertar nueva entrada
-                await sbClient
-                    .from('leaderboard')
-                    .insert([{ player_name: playerName, score: newScore, wave: newWave || 1 }]);
-            }
-        } catch (err) {
-            console.error('Leaderboard sync error:', err);
-        }
-    }
-
-    async function renderLeaderboard() {
-        const body = document.getElementById('leaderboard-body');
-        const userBestRow = document.getElementById('user-best-row');
-
-        body.innerHTML = '<tr><td colspan="4" style="text-align:center; padding: 2rem;">Loading global rankings... 🌍</td></tr>';
-
-        const hiStr = localStorage.getItem('survivalArcHighScore');
-        const hiScore = hiStr ? parseInt(hiStr) : 0;
-        const myName = localStorage.getItem('survivalPlayerName') || 'You';
-
-        userBestRow.innerHTML = `
-            <div class="user-info">
-                <span>🏆</span>
-                <span>${myName}</span>
-            </div>
-            <div class="user-score">${hiScore.toLocaleString()}</div>
-        `;
-
-        if (!sbClient) {
-            body.innerHTML = '<tr><td colspan="3" style="text-align:center; color: #ef4444;">Error conectando con los servidores ❌</td></tr>';
-            return;
-        }
-
-        try {
-            const { data, error } = await sbClient
-                .from('leaderboard')
-                .select('*')
-                .order('score', { ascending: false })
-                .limit(10);
-
-            if (error) throw error;
-
-            if (data && data.length > 0) {
-                body.innerHTML = data.map((entry, i) => {
-                    const isMe = entry.player_name === myName && entry.score === hiScore;
-                    return `
-                        <tr style="${isMe ? 'background: rgba(99, 102, 241, 0.15);' : ''}">
-                            <td>#${i + 1}</td>
-                            <td>${entry.player_name} ${isMe ? '<span style="color:var(--accent);font-size:0.75rem;margin-left:5px;">(You)</span>' : ''}</td>
-                            <td>${entry.score.toLocaleString()}</td>
-                            <td style="text-align: center;">${entry.wave || '?'}</td>
-                        </tr>
-                    `;
-                }).join('');
-            } else {
-                body.innerHTML = '<tr><td colspan="4" style="text-align:center; padding: 1rem;">The leaderboard is empty.<br>Play to be the first!</td></tr>';
-            }
-        } catch (err) {
-            console.error('Load Leaderboard Error:', err);
-            body.innerHTML = '<tr><td colspan="4" style="text-align:center; color: #ef4444;">Network error loading top 10</td></tr>';
-        }
+    // ── Clasificación (de momento solo local) ──────────────────────────────────────
+    function renderLeaderboard() {
+        const best = getHighScore();
+        let bestWave = 0;
+        try { bestWave = parseInt(localStorage.getItem('survivalArcHighWave') || '0', 10) || 0; } catch (e) { /* nada */ }
+        document.getElementById('user-best-score').textContent = best.toLocaleString();
+        document.getElementById('user-best-wave').textContent = bestWave ? `Wave ${bestWave}` : 'No runs yet';
     }
 
     // ── Lógica de Pausa y Muerte ────────────────────────────────────────────────
@@ -1827,9 +1816,9 @@ renderPreview();
     const pausePowerList = document.getElementById('pause-power-list');
 
     function togglePause() {
-        if (arcState === 'dead') return;
         if (arcState === 'playing') {
             arcState = 'paused';
+            mouseDown = false;
             pauseOverlay.classList.remove('hidden');
             renderPausePowers();
         } else if (arcState === 'paused') {
@@ -1841,31 +1830,31 @@ renderPreview();
 
     function renderPausePowers() {
         if (!player) return;
-
-        pausePowerList.innerHTML = (player.acquiredPowers || []).map(p => `
-            <div class="pause-power-item">
-                <span>${p.icon}</span>
-                <span>${p.title}</span>
-            </div>
-        `).join('') || '<p style="color:var(--muted)">Sin mejoras aún</p>';
+        pausePowerList.innerHTML = '';
+        if (player.acquiredPowers.length === 0) {
+            pausePowerList.innerHTML = '<p style="color:var(--muted)">No upgrades yet</p>';
+            return;
+        }
+        // Agrupar las mejoras repetidas: "Multishot ×2"
+        const counts = new Map();
+        for (const p of player.acquiredPowers) counts.set(p, (counts.get(p) || 0) + 1);
+        for (const [p, n] of counts) {
+            const item = document.createElement('div');
+            item.className = 'pause-power-item';
+            item.innerHTML = `<span>${p.icon}</span><span>${p.title}${n > 1 ? ` ×${n}` : ''}</span>`;
+            pausePowerList.appendChild(item);
+        }
     }
 
-    function showDeathOverlay() {
+    function showDeathOverlay(coinsEarned, isNewRecord) {
         document.getElementById('death-wave').textContent = wave;
-        const hiStr = localStorage.getItem('survivalArcHighScore');
-        const isNewHS = score > parseInt(hiStr || '0');
-        document.getElementById('death-new-hs').classList.toggle('hidden', !isNewHS);
-
-        // Pre-fill name input with saved name
-        const savedName = localStorage.getItem('survivalPlayerName') || '';
-        const nameInput = document.getElementById('death-player-name');
-        if (nameInput) {
-            nameInput.value = savedName;
-            // Hide section if name already saved
-            const nameSection = document.getElementById('death-name-section');
-            if (nameSection) nameSection.style.display = savedName ? 'none' : 'flex';
-        }
-
+        document.getElementById('death-score').textContent = score.toLocaleString();
+        document.getElementById('death-coins').textContent = `+${coinsEarned.toLocaleString()}`;
+        document.getElementById('death-new-hs').classList.toggle('hidden', !isNewRecord);
+        const chestsEl = document.getElementById('death-chests');
+        chestsEl.textContent = runChests.length
+            ? `Chests earned: ${runChests.map(c => c.icon).join(' ')} (open them in the shop)`
+            : `Clear wave ${CHEST_MILESTONE} to earn a chest`;
         deathOverlay.classList.remove('hidden');
     }
 
@@ -1873,35 +1862,29 @@ renderPreview();
     safeBindClick('btn-arc-pause', togglePause);
     document.getElementById('btn-arc-resume').addEventListener('click', togglePause);
     document.getElementById('btn-arc-pause-menu').addEventListener('click', () => {
+        // Abandonar: te quedas con las monedas ganadas hasta ahora, pero no cuenta como récord
+        const coins = Math.floor(score * COINS_PER_SCORE) + runBonusCoins;
+        meta.money += coins;
+        meta.hasPlayed = true;
+        saveMeta();
         arcState = 'dead';
         arcadeStop();
         pauseOverlay.classList.add('hidden');
         showScreen('menu', 'left');
     });
 
-    // Guardar nombre en death screen
-    safeBindClick('btn-save-name', () => {
-        const nameInput = document.getElementById('death-player-name');
-        if (!nameInput) return;
-        let name = nameInput.value.trim();
-        if (!name) name = 'Jugador_' + Math.floor(Math.random() * 9999);
-        localStorage.setItem('survivalPlayerName', name);
-        const nameSection = document.getElementById('death-name-section');
-        if (nameSection) nameSection.style.display = 'none';
-        // Subir la puntuación ahora que tenemos nombre con datos reales
-        saveToLeaderboard(score, wave);
-    });
-
     document.getElementById('btn-arc-death-restart').addEventListener('click', () => {
         deathOverlay.classList.add('hidden');
         arcadeInit();
+        lastTime = performance.now();
     });
     document.getElementById('btn-arc-death-menu').addEventListener('click', () => {
         deathOverlay.classList.add('hidden');
-        showScreen('menu', 'left');
+        showScreen('shop', 'left');
+        updateShopUI();
     });
 
-    initLeaderboard();
     window.renderLeaderboard = renderLeaderboard;
+    window.updatePowerButton = updatePowerButton;
 
 })(); // fin IIFE mini-juego

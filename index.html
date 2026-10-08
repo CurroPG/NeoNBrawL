@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>SurvivalGame</title>
+    <title>Neon Brawl</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,600;0,700;0,900;1,400&display=swap"
@@ -24,7 +24,7 @@
     <div id="menu" class="screen">
         <div class="logo-big">
             <span class="icon">⚔️</span>
-            <h1>NeoNBrawL</h1>
+            <h1>Neon Brawl</h1>
             <p>Survive the enemy hordes!</p>
         </div>
 
@@ -37,7 +37,7 @@
             <div class="menu-card" id="btn-goto-leaderboard">
                 <span class="card-icon">🏆</span>
                 <h2>Leaderboard</h2>
-                <p>Compete for the top 10 and see your personal record against the best.</p>
+                <p>Check your best run and try to beat it.</p>
             </div>
         </div>
     </div>
@@ -149,7 +149,7 @@
                     <span class="hud-val yellow" id="arc-wave">1</span>
                 </div>
                 <div class="hud-item">
-                    <span class="hud-label">💰 Coins</span>
+                    <span class="hud-label">🏅 Score</span>
                     <span class="hud-val yellow" id="arc-score">0</span>
                 </div>
             </div>
@@ -191,34 +191,29 @@
                 <div class="overlay-content death">
                     <div class="death-icon">💀</div>
                     <h2>YOU HAVE FALLEN!</h2>
-                    <p id="death-stats">Wave reached: <span id="death-wave">0</span></p>
+                    <p id="death-stats">Wave reached: <span id="death-wave">0</span> · Score: <span id="death-score">0</span></p>
                     <div class="death-highscore" id="death-new-hs">👑 NEW RECORD! 👑</div>
-
-                    <!-- Name for global ranking -->
-                    <div id="death-name-section"
-                        style="margin: 0.8rem 0; display:flex; gap:0.5rem; align-items:center; justify-content:center; flex-wrap:wrap;">
-                        <label style="color:var(--muted);font-size:0.9rem;">🌍 Your name on the ranking:</label>
-                        <input id="death-player-name" type="text" placeholder="Ex: CurroPG" maxlength="20"
-                            style="padding:0.4rem 0.8rem; border-radius:8px; border:1px solid var(--border); background:var(--card); color:var(--text); font-size:0.95rem; width:140px;" />
-                        <button class="btn btn-secondary" id="btn-save-name"
-                            style="padding:0.4rem 0.8rem; font-size:0.85rem;">Save</button>
-                    </div>
+                    <div class="death-coins">💰 <span id="death-coins">+0</span> coins</div>
+                    <p class="death-chests" id="death-chests"></p>
 
                     <div class="overlay-actions vertical">
                         <button class="btn btn-primary btn-large" id="btn-arc-death-restart">TRY AGAIN
                             🔄</button>
-                        <button class="btn btn-secondary" id="btn-arc-death-menu">GO TO MAIN MENU</button>
+                        <button class="btn btn-secondary" id="btn-arc-death-menu">SHOP & UPGRADES</button>
                     </div>
                 </div>
             </div>
 
             <!-- Canvas del mini-juego -->
             <canvas id="arcadeCanvas"></canvas>
+
+            <!-- Botón táctil del superpoder (solo en modo táctil) -->
+            <button id="btn-arc-power" class="power-touch-btn hidden" aria-label="Use power">⚡</button>
         </div>
 
         <!-- Controls Hint -->
-        <div class="controls-hint">🕹️ WASD / Arrows to move &nbsp;|&nbsp; 🖱️ Click to shoot &nbsp;|&nbsp; ❤️
-            Enemies damage you on touch</div>
+        <div class="controls-hint">🕹️ WASD / Arrows to move &nbsp;|&nbsp; 🖱️ Hold click to shoot &nbsp;|&nbsp; ␣ Space: power
+            &nbsp;|&nbsp; Esc: pause</div>
     </div>
 
     <!-- ══════════════════════════════════════════════════════════════════════════
@@ -229,31 +224,19 @@
             <div class="leaderboard-header">
                 <button class="btn-back" id="btn-leaderboard-back">← Menu</button>
                 <div class="leaderboard-title">
-                    <h2>🏆 Hall of Fame</h2>
-                    <p>The top 10 survivors in the world</p>
+                    <h2>🏆 Your Record</h2>
+                    <p>The global ranking is coming back soon</p>
                 </div>
             </div>
 
-            <div class="leaderboard-content">
-                <table class="leaderboard-table">
-                    <thead>
-                        <tr>
-                            <th>POS</th>
-                            <th>PLAYER</th>
-                            <th>POINTS</th>
-                            <th style="text-align: center;">WAVE</th>
-                        </tr>
-                    </thead>
-                    <tbody id="leaderboard-body">
-                        <!-- Loaded dynamically -->
-                    </tbody>
-                </table>
-            </div>
-
             <div class="user-best-section">
-                <p>Your Best Score</p>
-                <div class="user-best-card" id="user-best-row">
-                    <!-- Loaded dynamically -->
+                <p>Best run on this device</p>
+                <div class="user-best-card">
+                    <div class="user-info">
+                        <span>🏆</span>
+                        <span id="user-best-wave">No runs yet</span>
+                    </div>
+                    <div class="user-score" id="user-best-score">0</div>
                 </div>
             </div>
         </div>
@@ -277,8 +260,6 @@
         <div class="transition-character"></div>
     </div>
 
-    <!-- Supabase CDN -->
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="js/main.js"></script>
 </body>
 
