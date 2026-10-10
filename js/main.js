@@ -72,12 +72,7 @@ safeBindClick('btn-goto-shop', () => {
     }
 
     setTimeout(() => {
-        // La primera vez se entra directamente a jugar; después, a la tienda
-        if (!meta.hasPlayed) {
-            startRun({ mode: 'world', worldIdx: 0 });
-        } else {
-            showScreen('shop');
-        }
+        showScreen('shop');
     }, 600); // Wipe central
 
     setTimeout(() => {
@@ -240,24 +235,68 @@ const CHEST_TYPES = [
 // waveOffset hace que la dificultad continúe donde la dejó el mundo anterior.
 const WORLDS = [
     {
-        id: 1, name: 'Neon City', icon: '🌃', stages: 10, waveOffset: 0,
-        desc: 'Where it all started. Learn to dodge and kite.',
+        id: 1, name: 'Neon City', icon: '🌃', image: 'world.neon', floor: 'floor.neon', floorDarken: 0.15, stages: 10, waveOffset: 0,
         bg: '#080c14', grid: '#111827', border: '#6366f1',
         finalBoss: 'boss', chest: 'silver', firstClearCoins: 300, repeatCoins: 60,
+        // Enemigos propios (js/game/enemies.js). `from`: fase en la que aparece; `weight`: frecuencia.
+        // En su fase de estreno cada enemigo sale el doble. Desde `eliteFrom`, `eliteChance` de élites.
+        roster: {
+            enemies: [
+                { type: 'zapper', from: 1, weight: 3 },
+                { type: 'glitch', from: 2, weight: 3 },
+                { type: 'brick', from: 3, weight: 2 },
+            ],
+            miniboss: 'traffic_light', boss: 'mainframe',
+            eliteFrom: 7, eliteChance: 0.15,
+        },
     },
     {
-        id: 2, name: 'Toxic Sewers', icon: '☣️', stages: 12, waveOffset: 6,
-        desc: 'More shooters, tighter corners. Keep moving.',
+        id: 2, name: 'Toxic Sewers', icon: '☣️', image: 'world.toxic', floor: 'floor.toxic', floorDarken: 0.35, stages: 12, waveOffset: 6,
         bg: '#04100a', grid: '#0b2316', border: '#22c55e',
         finalBoss: 'boss', chest: 'golden', firstClearCoins: 600, repeatCoins: 120,
+        roster: {
+            enemies: [
+                { type: 'slime', from: 1, weight: 3 },
+                { type: 'spitter', from: 2, weight: 1.5 },
+                { type: 'rat', from: 3, weight: 1.5 },    // sale en grupos de 5 (Rat Pack)
+                { type: 'bloater', from: 4, weight: 2 },
+            ],
+            miniboss: 'mother_slime', boss: 'sludge_king',
+            eliteFrom: 9, eliteChance: 0.15,
+        },
     },
     {
-        id: 3, name: 'Crimson Core', icon: '🔥', stages: 15, waveOffset: 12,
-        desc: 'The heart of the swarm. A superboss waits at the end.',
+        id: 3, name: 'Crimson Core', icon: '🔥', image: 'world.crimson', floor: 'floor.crimson', floorDarken: 0.5, stages: 15, waveOffset: 12,
         bg: '#12050a', grid: '#2a0c14', border: '#f43f5e',
         finalBoss: 'superboss', chest: 'epic', firstClearCoins: 1200, repeatCoins: 250,
+        roster: {
+            enemies: [
+                { type: 'lancer', from: 1, weight: 3 },
+                { type: 'pulse_node', from: 2, weight: 1.5 },   // máximos por oleada: Node 3, Warden 4, Mender 4
+                { type: 'warden', from: 3, weight: 1.5 },
+                { type: 'mender', from: 4, weight: 1.5 },
+            ],
+            miniboss: 'twin_core', boss: 'the_core',
+            eliteFrom: 11, eliteChance: 0.15,
+        },
     },
 ];
+
+// ── Infinito: The Rift ─────────────────────────────────────────────────────
+// Popurrí de todo: cada 10 oleadas cambia de bioma (Neon City → Toxic Sewers → Crimson Core)
+// y desde la 31 se mezclan los tres. Los enemigos originales salen siempre como relleno,
+// y los únicos de The Rift aparecen poco a poco y cada vez son más frecuentes.
+const ENDLESS = {
+    biomeLength: 10,
+    rift: { bg: '#0b0614', grid: '#1e1033', border: '#c084fc', floor: 'floor.endless', floorDarken: 0.3 },   // desde la oleada 31
+    legacyWeight: 2,          // peso de los enemigos originales; sube +1 en cada bioma para que no desaparezcan
+    uniques: [
+        { type: 'phase_wraith', from: 8 },
+        { type: 'gravity_well', from: 16 },
+        { type: 'prism', from: 24 },
+        { type: 'mimic', from: 32 },
+    ],
+};
 
 const CHEST_MILESTONE = 5;        // cada cuántas oleadas superadas se gana un cofre
 const COINS_PER_SCORE = 0.1;      // monedas que se ganan por cada punto al terminar la partida
@@ -275,9 +314,13 @@ const SUPERPOWERS_DATA = [
     { id: 'superball', name: 'Super Ball', icon: '🔮', desc: 'Giant piercing ball (Space)' }
 ];
 
+// Daño base que suma cada nivel de «Strength». Era +5 (+50% sobre la base de 10 por nivel),
+// y con pocos niveles la tienda pesaba más que todas las cartas de la partida.
+const DMG_PER_UPGRADE = 3;
+
 const META_UPGRADES = [
     { id: 'hp', icon: '❤️', name: 'Vitality', desc: '+20 Max HP', levels: 6, basePrice: 100, mult: 1.8 },
-    { id: 'dmg', icon: '💥', name: 'Strength', desc: '+5 Base Damage', levels: 6, basePrice: 150, mult: 2.0 },
+    { id: 'dmg', icon: '💥', name: 'Strength', desc: `+${DMG_PER_UPGRADE} Base Damage`, levels: 6, basePrice: 150, mult: 2.0 },
     { id: 'spd', icon: '⚡', name: 'Speed', desc: '+8% Base Spd', levels: 6, basePrice: 200, mult: 2.2 },
     { id: 'mag', icon: '🧲', name: 'Attraction', desc: '+30 Magnet Range', levels: 6, basePrice: 120, mult: 1.7 },
 ];
@@ -340,7 +383,7 @@ function updateShopUI() {
 
     // Actualizar stats visuales
     document.getElementById('stat-hp').textContent = 100 + (meta.upgrades.hp * 20) + meta.initialBuffs.hp;
-    document.getElementById('stat-dmg').textContent = 10 + (meta.upgrades.dmg * 5) + meta.initialBuffs.dmg;
+    document.getElementById('stat-dmg').textContent = 10 + (meta.upgrades.dmg * DMG_PER_UPGRADE) + meta.initialBuffs.dmg;
     document.getElementById('stat-spd').textContent = (1.0 + (meta.upgrades.spd * 0.08) + meta.initialBuffs.spd).toFixed(2) + 'x';
     document.getElementById('stat-mag').textContent = 120 + (meta.upgrades.mag * 30) + meta.initialBuffs.mag;
 }
@@ -367,7 +410,7 @@ function renderUpgrades() {
                         ${Array.from({ length: up.levels }).map((_, i) => `<div class="lvl-dot ${i < lvl ? 'active' : ''}"></div>`).join('')}
                     </div>
                     <div class="up-buy">
-                        <span class="price">${isMax ? 'MAX' : `💰 ${price}`}</span>
+                        <span class="price">${isMax ? 'MAX' : `${NB.Assets.icon('hud.coin')} ${price}`}</span>
                         <button class="btn-buy" ${isMax || meta.money < price ? 'disabled' : ''}>
                             ${isMax ? 'MAXED' : 'UPGRADE'}
                         </button>
@@ -527,7 +570,7 @@ async function openChest(idx, slotElement) {
     meta.money += money;
 
     let rewards = [
-        { text: `${money} Coins`, icon: '💰' }
+        { text: `${money} Coins`, icon: NB.Assets.icon('hud.coin') }
     ];
 
     // Probabilidades
@@ -611,6 +654,9 @@ loadMeta();
 
 // ── Selección de mundo ───────────────────────────────────────────────────────
 function renderWorlds() {
+    document.getElementById('worlds-title').textContent = t('worlds.title');
+    document.getElementById('worlds-subtitle').textContent = t('worlds.subtitle');
+    document.getElementById('btn-worlds-back').textContent = t('worlds.back');
     const container = document.getElementById('worlds-container');
     container.innerHTML = '';
 
@@ -623,15 +669,16 @@ function renderWorlds() {
         card.style.setProperty('--world-accent', w.border);
         card.style.setProperty('--world-bg', w.bg);
         card.disabled = !unlocked;
-        const status = !unlocked ? `🔒 Clear ${WORLDS[idx - 1].name} to unlock`
-            : cleared ? `✓ Cleared · ${w.repeatCoins} 💰 per clear`
-            : best ? `Best: stage ${best}/${w.stages}` : `First clear: ${w.firstClearCoins} 💰 + chest`;
+        const status = !unlocked ? t('worlds.locked', { name: WORLDS[idx - 1].name })
+            : cleared ? t('worlds.cleared', { coins: w.repeatCoins })
+            : best ? t('worlds.best', { stage: best, total: w.stages }) : t('worlds.first', { coins: w.firstClearCoins });
+        // Datos fijos del juego y textos de i18n (nada viene del usuario)
         card.innerHTML = `
-            <span class="world-icon">${w.icon}</span>
-            <span class="world-num">World ${w.id}</span>
+            ${NB.Assets.icon(w.image, 'world-icon-img')}
+            <span class="world-num">${t('worlds.num', { n: w.id })}</span>
             <h3>${w.name}</h3>
-            <p>${w.desc}</p>
-            <div class="world-meta">${w.stages} stages · final ${w.finalBoss === 'superboss' ? 'superboss' : 'boss'}</div>
+            <p>${t('world.' + w.id + '.desc')}</p>
+            <div class="world-meta">${t('worlds.meta', { n: w.stages, boss: t(w.finalBoss === 'superboss' ? 'worlds.superboss' : 'worlds.boss') })}</div>
             <div class="world-status">${status}</div>`;
         if (unlocked) card.onclick = () => startRun({ mode: 'world', worldIdx: idx });
         container.appendChild(card);
@@ -645,11 +692,11 @@ function renderWorlds() {
     let best = 0;
     try { best = parseInt(localStorage.getItem('survivalArcHighScore') || '0', 10) || 0; } catch (e) { /* nada */ }
     card.innerHTML = `
-        <span class="world-icon">♾️</span>
-        <span class="world-num">Extra mode</span>
-        <h3>Endless</h3>
-        <p>Infinite waves. The map grows after wave 15. Chests every 5 waves.</p>
-        <div class="world-status">${endlessUnlocked ? `Record: ${best.toLocaleString()}` : `🔒 Clear ${WORLDS[0].name} to unlock`}</div>`;
+        ${NB.Assets.icon('world.endless', 'world-icon-img')}
+        <span class="world-num">${t('worlds.extra')}</span>
+        <h3>${t('endless.name')}</h3>
+        <p>${t('endless.desc')}</p>
+        <div class="world-status">${endlessUnlocked ? t('worlds.record', { score: best.toLocaleString() }) : t('worlds.locked', { name: WORLDS[0].name })}</div>`;
     if (endlessUnlocked) card.onclick = () => startRun({ mode: 'endless' });
     container.appendChild(card);
 }
@@ -756,27 +803,61 @@ renderPreview();
     // para que siempre se pueda huir de ellos (los runners, a propósito, pueden ser algo más rápidos)
     const capSpeed = (speed, ratio) => Math.min(speed, PLAYER_SPEED * ratio);
 
-    // Cartas de subida de nivel. Son porcentuales y tienen un máximo de veces (max),
-    // para que ninguna partida se rompa por acumular la misma carta.
-    const POWERUPS = [
-        { id: 'dmg', icon: '💥', title: 'Heavy Ammo', desc: '+20% damage', max: 5, apply: () => player.dmgMult += 0.2 },
-        { id: 'spd', icon: '⚡', title: 'Agility', desc: '+10% movement speed', max: 3, apply: () => player.speedMult += 0.10 },
-        { id: 'fire', icon: '🔥', title: 'Rapid Fire', desc: 'Shoot 15% faster', max: 4, apply: () => player.fireRateMult *= 0.85 },
-        {
-            id: 'hp', icon: '❤️', title: 'Vitality', desc: '+20% max HP and heal a bit', max: 4, apply: () => {
-                const add = Math.round(player.maxHp * 0.2);
-                player.maxHp += add;
-                player.hp = Math.min(player.maxHp, player.hp + add + Math.round(player.maxHp * 0.15));
-            }
+    // Cuchillas orbitales (habilidad «Orbit Blades»)
+    const BLADE_ORBIT = 62;     // distancia al jugador
+    const BLADE_RADIUS = 9;
+    const BLADE_HIT_CD = 500;   // ms entre golpes de cuchilla al mismo enemigo
+    // Colores de bala según el elemento (el primero que tenga el jugador)
+    const ELEMENT_COLORS = [['fire', '#fb923c'], ['ice', '#67e8f9'], ['poison', '#a3e635'], ['lightning', '#fde047']];
+
+    // Las cartas de subida de nivel son las habilidades de js/game/skills.js (NB.SKILLS).
+    // `game` es lo que esas habilidades pueden leer y tocar de la partida.
+    const game = {
+        get player() { return player; },
+        get enemies() { return enemies; },
+        damageEnemy: (e, dmg, opts) => damageEnemy(e, dmg, opts),
+        playerDamage: () => playerDamage(),
+        addParticle: (x, y, color) => particles.push(makeParticle(x, y, color)),
+        addLightning: (x1, y1, x2, y2) => lightnings.push({ x1, y1, x2, y2, life: 160 }),
+        addBlast: (x, y, r) => blasts.push({ x, y, r, life: 250 }),
+        hasSynergy: (id) => !!(player && player.synergies[id]),
+        // Lo que usan los enemigos de js/game/enemies.js
+        get map() { return currentMapSize(); },
+        capSpeed: (speed, ratio) => capSpeed(speed, ratio),
+        damagePlayer: (amount) => damagePlayer(amount),
+        shake: (n) => { shake = Math.max(shake, n); },
+        warn: (text, color, time) => { bossWarning = { text, color, time: time || 2200 }; },
+        // Lo que se ve en pantalla (en el infinito, desde la oleada 16, el mapa es más grande)
+        get view() { return { x: camera.x, y: camera.y, w: arcCanvas.width, h: arcCanvas.height }; },
+        playerSpeed: PLAYER_SPEED,
+        // Empuja al jugador (Gravity Well), sin sacarlo del mapa
+        pullPlayer: (dx, dy) => {
+            const m = currentMapSize();
+            player.x = Math.max(PLAYER_RADIUS, Math.min(m.w - PLAYER_RADIUS, player.x + dx));
+            player.y = Math.max(PLAYER_RADIUS, Math.min(m.h - PLAYER_RADIUS, player.y + dy));
         },
-        { id: 'multi', icon: '🔫', title: 'Multishot', desc: '+1 bullet, but -15% damage', max: 3, apply: () => { player.multiShot += 1; player.dmgMult -= 0.15; } },
-        { id: 'pierce', icon: '👻', title: 'Piercing', desc: 'Bullets go through +1 enemy', max: 2, apply: () => player.pierce += 1 },
-        { id: 'vamp', icon: '🧛', title: 'Vampirism', desc: 'Heal 1% of max HP per kill', max: 3, apply: () => player.vampirism += 0.01 },
-        { id: 'magnet', icon: '🧲', title: 'Magnetism', desc: 'Pick up XP from further away', max: 2, apply: () => player.magnetRadius += 70 },
-        { id: 'armor', icon: '🛡️', title: 'Stone Skin', desc: 'Take 8% less damage', max: 3, apply: () => player.armor += 0.08 },
-        { id: 'exp', icon: '🧠', title: 'Wisdom', desc: '+20% experience', max: 2, apply: () => player.xpMult += 0.2 },
-        { id: 'heal', icon: '🩹', title: 'Patch Up', desc: 'Heal 35% of max HP', max: 99, apply: () => player.hp = Math.min(player.maxHp, player.hp + player.maxHp * 0.35) },
-    ];
+        spawnEnemy: (typeId, x, y, opts) => spawnTypedEnemy(typeId, x, y, opts),
+        spawnEnemyBullet: (x, y, angle, speed, r, dmg) => enemyBullets.push({ x, y, r, dmg, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed }),
+    };
+
+    // Tamaño del mapa actual (el grande solo existe en el modo infinito)
+    function currentMapSize() {
+        const big = isLargeMapWave(wave);
+        return { w: big ? arcCanvas.width * MAP_SCALE : arcCanvas.width, h: big ? arcCanvas.height * MAP_SCALE : arcCanvas.height };
+    }
+
+    // Jefes y minibosses (originales o de los mundos): casi no retroceden y la ralentización les afecta la mitad
+    function isBigEnemy(e) {
+        return e.rank ? e.rank !== 'normal' : ['boss', 'superboss', 'miniboss'].includes(e.type);
+    }
+
+    // Crea un enemigo de NB.ENEMY_TYPES y lo añade a la partida
+    function spawnTypedEnemy(typeId, x, y, opts) {
+        const e = NB.Enemies.create(typeId, x, y, effWave, game, opts);
+        e.id = nextEnemyId++;
+        enemies.push(e);
+        return e;
+    }
 
     // ── Web Audio API (Sfx) ───────────────────────────────────────────────────────
     const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -845,6 +926,10 @@ renderPreview();
 
     let arcState; // 'playing' | 'dead' | 'waveclear' | 'stopped' | 'levelup'
     let player, bullets, enemyBullets, enemies, xpGems, particles, wave, score;
+    let lightnings = [];        // rayos visibles de «Chain Lightning» { x1, y1, x2, y2, life }
+    let blasts = [];            // explosiones de «Thermal Shock» { x, y, r, life }
+    let synergyBanner = null;   // aviso de sinergia activada { text, time }
+    let pendingBonusPicks = 0;  // habilidades gratis al empezar un mundo (del 2 en adelante)
     let superBossWarning = 0;
     let waveClearMsg = null;
     // Modo de control según el último input usado (no según el dispositivo):
@@ -860,6 +945,7 @@ renderPreview();
     let runBonusCoins = 0;      // monedas extra (cofres que no cabían)
     let runMode = 'world';      // 'world' (fases fijas) o 'endless'
     let world = WORLDS[0];      // mundo actual (en modo world)
+    let theme = WORLDS[0];      // colores del mapa: los del mundo o los del bioma del infinito
     let effWave = 1;            // oleada efectiva para la dificultad (fase + desfase del mundo)
     let joystick = { active: false, id: null, originX: 0, originY: 0, x: 0, y: 0, curX: 0, curY: 0 };
     let keys = {};
@@ -878,7 +964,8 @@ renderPreview();
     const elWave = document.getElementById('arc-wave');
     const elScore = document.getElementById('arc-score');
     const elLvlOverlay = document.getElementById('arc-levelup-overlay');
-    const elLvlDisplay = document.getElementById('arc-lvl-display');
+    const elLvlTitle = document.getElementById('arc-lvl-title');
+    const elLvlSubtitle = document.getElementById('arc-lvl-subtitle');
     const elPwrUpCont = document.getElementById('powerup-container');
 
     // ── Drop XP & LevelUp ──────────────────────────────────────────────────────────
@@ -893,6 +980,7 @@ renderPreview();
             level++;
             maxXp = xpForLevel(level); // unas 9-10 subidas en un mundo de 10 fases
             pendingLevelUps++;
+            NB.Skills.run('onLevelUp', game, player.powerCounts);
         }
         if (pendingLevelUps > 0 && arcState === 'playing') triggerLevelUp();
     }
@@ -902,40 +990,39 @@ renderPreview();
         return Math.floor(70 * Math.pow(1.3, L - 1));
     }
 
-    // Barajado Fisher-Yates (el sort aleatorio está sesgado)
-    function shuffle(arr) {
-        const a = [...arr];
-        for (let i = a.length - 1; i > 0; i--) {
-            const j = Math.floor(Math.random() * (i + 1));
-            [a[i], a[j]] = [a[j], a[i]];
-        }
-        return a;
-    }
-
+    // Muestra las 3 cartas. Primero se eligen las habilidades gratis del inicio del mundo
+    // y después las subidas de nivel pendientes, una tras otra.
     function triggerLevelUp() {
         Sfx.play('levelup');
         arcState = 'levelup';
         mouseDown = false;
-        elLvlDisplay.textContent = level - pendingLevelUps + 1;
+        const isBonus = pendingBonusPicks > 0;
+        elLvlTitle.textContent = isBonus ? t('levelup.bonus') : t('levelup.title', { n: level - pendingLevelUps + 1 });
+        elLvlSubtitle.textContent = isBonus ? t('levelup.bonusSub') : t('levelup.subtitle');
         elLvlOverlay.classList.remove('hidden');
         elPwrUpCont.innerHTML = '';
 
-        // Solo cartas que no han llegado a su máximo; «Patch Up» solo si no quedan otras
-        let pool = POWERUPS.filter(p => p.id !== 'heal' && (player.powerCounts[p.id] || 0) < p.max);
-        if (pool.length < 3) pool.push(POWERUPS.find(p => p.id === 'heal'));
-        shuffle(pool).slice(0, 3).forEach(p => {
-            const owned = player.powerCounts[p.id] || 0;
+        // 3 cartas ponderadas por rareza; las que están al máximo no salen y «Patch Up» rellena
+        NB.Skills.pick(player.powerCounts, 3).forEach(s => {
+            const owned = player.powerCounts[s.id] || 0;
             const div = document.createElement('div');
-            div.className = 'powerup-card';
-            const lvlTag = p.max < 99 ? `<span class="pw-lvl">${owned + 1}/${p.max}</span>` : '';
-            div.innerHTML = `<span class="icon">${p.icon}</span><h3>${p.title}</h3><p>${p.desc}</p>${lvlTag}`;
+            div.className = `powerup-card rarity-${s.rarity}`;
+            const lvlTag = s.max < 99 ? `<span class="pw-lvl">${owned + 1}/${s.max}</span>` : '';
+            // Pista: esta carta completaría una sinergia
+            const synTag = NB.Skills.synergiesCompletedBy(player.powerCounts, s.id)
+                .map(syn => `<span class="pw-synergy">${t('synergy.tag', { name: t('synergy.' + syn.id + '.name') })}</span>`).join('');
+            // Datos fijos del juego (no vienen del usuario), así que innerHTML es seguro aquí
+            const art = s.art ? NB.Assets.icon(s.art, 'pw-art') : `<span class="icon">${s.icon}</span>`;
+            div.innerHTML = `<span class="pw-rarity">${t('rarity.' + s.rarity)}</span>${art}` +
+                `<h3>${t('skill.' + s.id + '.name')}</h3><p>${t('skill.' + s.id + '.desc')}</p>${lvlTag}${synTag}`;
             div.onclick = () => {
-                p.apply();
-                player.powerCounts[p.id] = owned + 1;
-                player.acquiredPowers.push(p);
-                pendingLevelUps--;
-                if (pendingLevelUps > 0) {
-                    triggerLevelUp(); // quedan más subidas de nivel por elegir
+                player.powerCounts[s.id] = owned + 1;
+                if (s.apply) s.apply(player, owned + 1);
+                updateSynergies();
+                if (pendingBonusPicks > 0) pendingBonusPicks--;
+                else pendingLevelUps--;
+                if (pendingBonusPicks + pendingLevelUps > 0) {
+                    triggerLevelUp(); // quedan más cartas por elegir
                     return;
                 }
                 elLvlOverlay.classList.add('hidden');
@@ -947,6 +1034,18 @@ renderPreview();
             };
             elPwrUpCont.appendChild(div);
         });
+    }
+
+    // Activa las sinergias nuevas y avisa en pantalla
+    function updateSynergies() {
+        const names = [];
+        for (const syn of NB.Skills.activeSynergies(player.powerCounts)) {
+            if (player.synergies[syn.id]) continue;
+            player.synergies[syn.id] = true;
+            names.push(t('synergy.' + syn.id + '.name'));
+        }
+        // Una carta puede completar dos sinergias a la vez: se nombran todas en el mismo aviso
+        if (names.length) synergyBanner = { text: t('synergy.banner', { name: names.join(' + ') }), time: 2500 };
     }
 
     // ── Partículas visuales ───────────────────────────────────────────────────────
@@ -963,7 +1062,7 @@ renderPreview();
     function arcadeInit() {
         resizeArcCanvas();
         const bonusHp = (meta.upgrades.hp * 20) + (meta.initialBuffs.hp || 0);
-        const bonusDmg = (meta.upgrades.dmg * 5) + (meta.initialBuffs.dmg || 0);
+        const bonusDmg = (meta.upgrades.dmg * DMG_PER_UPGRADE) + (meta.initialBuffs.dmg || 0);
         const bonusSpd = (meta.upgrades.spd * 0.08) + (meta.initialBuffs.spd || 0);
         const bonusMag = (meta.upgrades.mag * 30) + (meta.initialBuffs.mag || 0);
 
@@ -972,23 +1071,36 @@ renderPreview();
             vx: 0, vy: 0,
             hp: PLAYER_MAX_HP + bonusHp, maxHp: PLAYER_MAX_HP + bonusHp, invincible: 0, angle: 0,
             baseDamage: 10 + bonusDmg, dmgMult: 1.0, armor: 0,
-            speedMult: 1.0 + bonusSpd, multiShot: 0, pierce: 0, vampirism: 0,
+            speedMult: 1.0 + bonusSpd, pierce: 0,
             shootCooldown: 0, fireRateMult: 1.0, magnetRadius: 120 + bonusMag, xpMult: 1.0,
             powerCooldown: 0, dashDuration: 0,
+            // Estadísticas que cambian las habilidades (js/game/skills.js)
+            critChance: 0, ricochet: 0, wallBounce: 0,
+            blades: 0, bladeAngle: 0, bladeBoost: 0,
+            shieldMax: 0, shieldReady: false, shieldTimer: 0,
             skin: SKINS.find(s => s.id === meta.currentSkin) || SKINS[0],
             power: meta.currentPower,
-            acquiredPowers: [],
-            powerCounts: {}
+            powerCounts: {},        // nivel de cada habilidad cogida: { [id]: veces }
+            synergies: {}           // sinergias activas: { [id]: true }
         };
         runMode = runConfig.mode;
         world = runMode === 'world' ? WORLDS[runConfig.worldIdx] : null;
-        document.getElementById('arc-title').textContent = world ? `${world.icon} ${world.name}` : '♾️ Endless';
-        document.getElementById('arc-wave-label').textContent = world ? '🗺️ Stage' : '🌊 Wave';
+        // Icono (imagen) + nombre: son datos fijos del juego, así que innerHTML es seguro
+        document.getElementById('arc-title').innerHTML = world
+            ? `${NB.Assets.icon(world.image, 'title-icon')} ${world.name}`
+            : `${NB.Assets.icon('world.endless', 'title-icon')} ${t('endless.name')}`;
+        theme = world || WORLDS[0];
+        document.getElementById('hud-lvl-label').textContent = t('hud.lvl');
+        document.getElementById('hud-score-label').textContent = t('hud.score');
+        document.querySelectorAll('.coins-word').forEach(el => { el.textContent = t('hud.coins'); });
+        document.getElementById('arc-wave-label').textContent = world ? t('hud.stage') : t('hud.wave');
         bullets = [];
         enemyBullets = [];
         enemies = [];
         xpGems = [];
         particles = [];
+        lightnings = []; blasts = []; synergyBanner = null;
+        NB.Telegraphs.clear(); NB.Hazards.clear();
         wave = 1;
         score = 0;
         level = 1; xp = 0; maxXp = xpForLevel(1); pendingLevelUps = 0;
@@ -1006,6 +1118,10 @@ renderPreview();
         spawnWave(wave);
         updateHUD();
         updatePowerButton();
+        // Del mundo 2 en adelante se empieza eligiendo 1 habilidad gratis (como la ruleta de Archero),
+        // porque la dificultad continúa la del mundo anterior pero el jugador vuelve al nivel 1
+        pendingBonusPicks = (world && WORLDS.indexOf(world) >= 1) ? 1 : 0;
+        if (pendingBonusPicks > 0) triggerLevelUp();
     }
 
     // Manejo de teclado para superpoderes
@@ -1069,137 +1185,273 @@ renderPreview();
         return player.baseDamage * Math.max(0.3, player.dmgMult);
     }
 
-    function spawnWave(stage) {
+    // Punto aleatorio en un borde de la pantalla (para que los enemigos entren desde fuera)
+    function randomEdgePoint(pad) {
+        if (isLargeMapWave(wave)) {
+            // Mapa grande: en un anillo alrededor del jugador, fuera de la pantalla
+            const m = currentMapSize();
+            const dist = Math.max(arcCanvas.width, arcCanvas.height) * 0.6 + Math.random() * 200;
+            const ang = Math.random() * Math.PI * 2;
+            return {
+                x: Math.max(pad, Math.min(m.w - pad, player.x + Math.cos(ang) * dist)),
+                y: Math.max(pad, Math.min(m.h - pad, player.y + Math.sin(ang) * dist)),
+            };
+        }
+        const side = Math.floor(Math.random() * 4);
+        if (side === 0) return { x: Math.random() * arcCanvas.width, y: pad };
+        if (side === 1) return { x: arcCanvas.width - pad, y: Math.random() * arcCanvas.height };
+        if (side === 2) return { x: Math.random() * arcCanvas.width, y: arcCanvas.height - pad };
+        return { x: pad, y: Math.random() * arcCanvas.height };
+    }
+
+    // Oleada de un mundo con elenco propio (WORLDS[i].roster).
+    // La cantidad sigue la fórmula de siempre, pero como presupuesto: cada enemigo gasta su `cost`.
+    function spawnRosterWave(stage) {
+        const R = world.roster;
         const kind = waveKind(stage);
-        // La dificultad usa la oleada efectiva: en el mundo 2 la fase 1 equivale a la oleada 7
-        const w = runMode === 'world' ? stage + world.waveOffset : stage;
+        const w = stage + world.waveOffset;
         effWave = w;
-        let count = 4 + Math.floor(w * 2.5);
-        const isLargeMap = isLargeMapWave(stage);
-        let hasSuperBoss = kind.superboss;
-        let hasBoss = kind.boss;
-        let hasMiniBoss = kind.miniboss;
-        let hasElite = kind.elite;
+        let budget = 4 + Math.floor(w * 2.5);
 
-        if (hasSuperBoss) { count = Math.max(1, Math.floor(count * 0.2)); superBossWarning = 3000; }
-        else if (hasBoss) count = Math.max(2, Math.floor(count * 0.4));
-
-        if (hasSuperBoss) bossWarning = { text: '☠ SUPERBOSS INCOMING ☠', color: '#f43f5e', time: 3000 };
-        else if (hasBoss) bossWarning = { text: '⚠ BOSS INCOMING', color: '#a855f7', time: 2500 };
-        else if (hasMiniBoss) bossWarning = { text: '⚠ Miniboss', color: '#eab308', time: 2000 };
-
-        // Desoves especiales dependientes de subtipos aleatorios (comportamientos únicos)
-        if (hasSuperBoss) {
-            let st = Math.random() > 0.5 ? 'bullet_hell' : 'berserker';
-            let sx = isLargeMapWave(w) ? (camera.x + arcCanvas.width / 2) : (arcCanvas.width / 2);
-            let sy = isLargeMapWave(w) ? (camera.y + 50) : 50;
-            enemies.push({
-                id: nextEnemyId++,
-                x: sx, y: sy,
-                hp: ENEMY_MAX_HP * 45 + w * 80, maxHp: ENEMY_MAX_HP * 45 + w * 80,
-                speed: capSpeed(ENEMY_BASE_SPEED * 1.4 + w * 0.025, 0.8), angle: 0,
-                type: 'superboss', subType: st, r: 65, dmg: 75, xpDrop: 250, color: '#f43f5e',
-                cooldown: 0, phaseTimer: 0, dash: 0, points: 5000 + w * 100
-            });
-        } else if (hasBoss) {
-            let st = Math.random() > 0.5 ? 'summoner' : 'spread_shooter';
-            let sx = isLargeMapWave(w) ? (camera.x + arcCanvas.width / 2) : (arcCanvas.width / 2);
-            let sy = isLargeMapWave(w) ? (camera.y + 50) : 50;
-            enemies.push({
-                id: nextEnemyId++,
-                x: sx || 400, y: sy || 50,
-                hp: ENEMY_MAX_HP * 25 + w * 50, maxHp: ENEMY_MAX_HP * 25 + w * 50,
-                speed: capSpeed(ENEMY_BASE_SPEED * 1.25 + w * 0.025, 0.8), angle: 0,
-                type: 'boss', subType: st, r: 40, dmg: 60, xpDrop: 150, color: '#a855f7',
-                cooldown: 0, phaseTimer: 0, dash: 0, points: 2000 + w * 50
-            });
-        } else if (hasMiniBoss) {
-            let st = Math.random() > 0.5 ? 'charger' : 'twin_shooter';
-            enemies.push({
-                id: nextEnemyId++,
-                x: Math.random() > 0.5 ? 40 : arcCanvas.width - 40, y: arcCanvas.height / 2,
-                hp: ENEMY_MAX_HP * 10 + w * 30, maxHp: ENEMY_MAX_HP * 10 + w * 30,
-                speed: capSpeed(ENEMY_BASE_SPEED * 1.2 + w * 0.03, 0.8), angle: 0,
-                type: 'miniboss', subType: st, r: 30, dmg: 50, xpDrop: 60, color: '#eab308',
-                cooldown: 0, phaseTimer: 0, dash: 0, points: 800 + w * 20
-            });
-        } else if (hasElite) {
-            let et = Math.floor(Math.random() * 3);
-            if (et === 0) {
-                enemies.push({
-                    id: nextEnemyId++, x: Math.random() > 0.5 ? 40 : arcCanvas.width - 40, y: arcCanvas.height / 2,
-                    hp: ENEMY_MAX_HP * 4 + w * 25, maxHp: ENEMY_MAX_HP * 4 + w * 25,
-                    speed: capSpeed(ENEMY_BASE_SPEED * 1.3 + w * 0.05, 0.9), angle: 0,
-                    type: 'elite_normal', r: 22, dmg: 25 + w * 1.5, xpDrop: 40 + w * 3, points: 150 + w * 5, color: '#7f1d1d', cooldown: 0, phaseTimer: 0, dash: 0
-                });
-            } else if (et === 1) {
-                enemies.push({
-                    id: nextEnemyId++, x: Math.random() > 0.5 ? 40 : arcCanvas.width - 40, y: arcCanvas.height / 2,
-                    hp: ENEMY_MAX_HP * 3 + w * 20, maxHp: ENEMY_MAX_HP * 3 + w * 20,
-                    speed: capSpeed(ENEMY_BASE_SPEED * 1.0 + w * 0.06, 0.7), angle: 0,
-                    type: 'elite_shooter', r: 18, dmg: 22 + w * 1.5, xpDrop: 40 + w * 3, points: 150 + w * 5, color: '#0369a1', cooldown: 600, phaseTimer: 0, dash: 0
-                });
-            } else {
-                enemies.push({
-                    id: nextEnemyId++, x: Math.random() > 0.5 ? 40 : arcCanvas.width - 40, y: arcCanvas.height / 2,
-                    hp: ENEMY_MAX_HP * 2 + w * 15, maxHp: ENEMY_MAX_HP * 2 + w * 15,
-                    speed: capSpeed(ENEMY_BASE_SPEED * 2.8 + w * 0.15, 1.2), angle: 0,
-                    type: 'elite_runner', r: 14, dmg: 25 + w * 1.5, xpDrop: 40 + w * 3, points: 150 + w * 5, color: '#c2410c', cooldown: 0, phaseTimer: 0, dash: 0
-                });
-            }
+        if (kind.boss || kind.superboss) {
+            // Escolta: 40% del presupuesto con un jefe y 20% con un superjefe (como los originales)
+            budget = kind.superboss ? Math.max(1, Math.floor(budget * 0.2)) : Math.max(2, Math.floor(budget * 0.4));
+            spawnBoss(R.boss, arcCanvas.width / 2, 60);
+            bossWarning = { text: t('boss.' + R.boss), color: kind.superboss ? '#f43f5e' : '#a855f7', time: kind.superboss ? 3000 : 2500 };
+        } else if (kind.miniboss) {
+            spawnBoss(R.miniboss, Math.random() > 0.5 ? 50 : arcCanvas.width - 50, arcCanvas.height / 2);
+            bossWarning = { text: t('boss.' + R.miniboss), color: '#eab308', time: 2000 };
         }
 
-        // Probabilidades de enemigos especiales avanzadas (a partir de la oleada 2-3)
+        // Enemigos ya presentados; el que se estrena en esta fase sale el doble
+        const pool = R.enemies.filter(en => en.from <= stage)
+            .map(en => ({ type: en.type, weight: en.weight * (en.from === stage ? 2 : 1) }));
+        const useElites = stage >= R.eliteFrom;
+        const spawned = {};
+        while (budget > 0) {
+            // Los tipos con `maxPerWave` (torretas fijas) dejan de salir al llegar a su máximo
+            const open = pool.filter(o => !(NB.ENEMY_TYPES[o.type].maxPerWave <= (spawned[o.type] || 0)));
+            if (open.length === 0) break;
+            const en = NB.Enemies.pickWeighted(open);
+            spawnRosterEnemy(en.type, { elite: useElites && Math.random() < R.eliteChance });
+            spawned[en.type] = (spawned[en.type] || 0) + 1;
+            budget -= NB.ENEMY_TYPES[en.type].cost;
+        }
+        // Fases de élite (múltiplos de 3): versiones élite de enemigos del mundo
+        if (kind.elite) {
+            const n = stage >= 6 ? 2 : 1;
+            for (let k = 0; k < n; k++) spawnRosterEnemy(NB.Enemies.pickWeighted(pool).type, { elite: true });
+        }
+    }
+
+    // Jefe o miniboss: puede venir en grupo (Twin Cores) o aparecer en el centro (The Core)
+    function spawnBoss(typeId, x, y) {
+        const T = NB.ENEMY_TYPES[typeId];
+        if (T.spawnAt === 'center') {
+            // Centro de la pantalla (en el mapa grande, la pantalla centrada en el jugador)
+            const m = currentMapSize(), W = arcCanvas.width, H = arcCanvas.height;
+            x = Math.max(W / 2, Math.min(m.w - W / 2, player.x));
+            y = Math.max(H / 2, Math.min(m.h - H / 2, player.y));
+            // Nunca encima del jugador: si está cerca, el jefe aparece desplazado
+            const dx = x - player.x, dy = y - player.y, d = Math.hypot(dx, dy);
+            if (d < 220) {
+                const a = d > 1 ? Math.atan2(dy, dx) : Math.random() * Math.PI * 2;
+                x = player.x + Math.cos(a) * 220; y = player.y + Math.sin(a) * 220;
+                x = Math.max(80, Math.min(m.w - 80, x)); y = Math.max(80, Math.min(m.h - 80, y));
+            }
+        }
+        if (T.spawnGroup) T.spawnGroup(game, x, y, {});
+        else spawnTypedEnemy(typeId, x, y);
+    }
+
+    // Saca un enemigo del elenco: desde un borde, dentro del mapa (torretas) o en grupo (Rat Pack)
+    function spawnRosterEnemy(typeId, opts) {
+        const T = NB.ENEMY_TYPES[typeId];
+        let p;
+        if (T.spawnInside) {
+            // Dentro del mapa pero lejos del jugador
+            for (let k = 0; k < 20; k++) {
+                p = { x: camera.x + 60 + Math.random() * (arcCanvas.width - 120), y: camera.y + 60 + Math.random() * (arcCanvas.height - 120) };
+                if (Math.hypot(p.x - player.x, p.y - player.y) > 250) break;
+            }
+        } else {
+            p = randomEdgePoint(ENEMY_RADIUS + 5);
+        }
+        if (T.spawnGroup) T.spawnGroup(game, p.x, p.y, opts);
+        else spawnTypedEnemy(typeId, p.x, p.y, opts);
+    }
+
+    function spawnWave(stage) {
+        // Mundos: su elenco propio. Infinito (The Rift): popurrí de todo
+        if (runMode === 'world') return spawnRosterWave(stage);
+        return spawnEndlessWave(stage);
+    }
+
+    // ── Enemigos originales (ahora salen en el infinito, mezclados con todo lo demás) ──
+    // Jefes y élites originales. kindName: 'superboss' | 'boss' | 'miniboss' | 'elite'
+    function spawnLegacySpecial(kindName, w) {
+        const top = { x: camera.x + arcCanvas.width / 2, y: camera.y + 50 };
+        const side = { x: camera.x + (Math.random() > 0.5 ? 40 : arcCanvas.width - 40), y: camera.y + arcCanvas.height / 2 };
+        if (kindName === 'superboss') {
+            enemies.push({
+                id: nextEnemyId++, x: top.x, y: top.y,
+                hp: ENEMY_MAX_HP * 45 + w * 80, maxHp: ENEMY_MAX_HP * 45 + w * 80,
+                speed: capSpeed(ENEMY_BASE_SPEED * 1.4 + w * 0.025, 0.8), angle: 0,
+                type: 'superboss', subType: Math.random() > 0.5 ? 'bullet_hell' : 'berserker', r: 65, dmg: 75, xpDrop: 250, color: '#f43f5e',
+                cooldown: 0, phaseTimer: 0, dash: 0, points: 5000 + w * 100
+            });
+        } else if (kindName === 'boss') {
+            enemies.push({
+                id: nextEnemyId++, x: top.x, y: top.y,
+                hp: ENEMY_MAX_HP * 25 + w * 50, maxHp: ENEMY_MAX_HP * 25 + w * 50,
+                speed: capSpeed(ENEMY_BASE_SPEED * 1.25 + w * 0.025, 0.8), angle: 0,
+                type: 'boss', subType: Math.random() > 0.5 ? 'summoner' : 'spread_shooter', r: 40, dmg: 60, xpDrop: 150, color: '#a855f7',
+                cooldown: 0, phaseTimer: 0, dash: 0, points: 2000 + w * 50
+            });
+        } else if (kindName === 'miniboss') {
+            enemies.push({
+                id: nextEnemyId++, x: side.x, y: side.y,
+                hp: ENEMY_MAX_HP * 10 + w * 30, maxHp: ENEMY_MAX_HP * 10 + w * 30,
+                speed: capSpeed(ENEMY_BASE_SPEED * 1.2 + w * 0.03, 0.8), angle: 0,
+                type: 'miniboss', subType: Math.random() > 0.5 ? 'charger' : 'twin_shooter', r: 30, dmg: 50, xpDrop: 60, color: '#eab308',
+                cooldown: 0, phaseTimer: 0, dash: 0, points: 800 + w * 20
+            });
+        } else {
+            const et = Math.floor(Math.random() * 3);
+            const base = { id: nextEnemyId++, x: side.x, y: side.y, angle: 0, xpDrop: 40 + w * 3, points: 150 + w * 5, cooldown: 0, phaseTimer: 0, dash: 0 };
+            if (et === 0) {
+                enemies.push(Object.assign(base, {
+                    hp: ENEMY_MAX_HP * 4 + w * 25, maxHp: ENEMY_MAX_HP * 4 + w * 25,
+                    speed: capSpeed(ENEMY_BASE_SPEED * 1.3 + w * 0.05, 0.9),
+                    type: 'elite_normal', r: 22, dmg: 25 + w * 1.5, color: '#7f1d1d'
+                }));
+            } else if (et === 1) {
+                enemies.push(Object.assign(base, {
+                    hp: ENEMY_MAX_HP * 3 + w * 20, maxHp: ENEMY_MAX_HP * 3 + w * 20,
+                    speed: capSpeed(ENEMY_BASE_SPEED * 1.0 + w * 0.06, 0.7),
+                    type: 'elite_shooter', r: 18, dmg: 22 + w * 1.5, color: '#0369a1', cooldown: 600
+                }));
+            } else {
+                enemies.push(Object.assign(base, {
+                    hp: ENEMY_MAX_HP * 2 + w * 15, maxHp: ENEMY_MAX_HP * 2 + w * 15,
+                    speed: capSpeed(ENEMY_BASE_SPEED * 2.8 + w * 0.15, 1.2),
+                    type: 'elite_runner', r: 14, dmg: 25 + w * 1.5, color: '#c2410c'
+                }));
+            }
+        }
+    }
+
+    // Un enemigo original (normal, runner o shooter, según la oleada)
+    function spawnLegacyEnemy(ex, ey, w) {
         const probRunner = Math.min(0.4, w * 0.03);
         const probShooter = Math.min(0.3, w * 0.02);
+        const rnd = Math.random();
+        if (rnd < probShooter && w >= 3) {
+            // Shooter: se mantiene a distancia y dispara
+            enemies.push({
+                id: nextEnemyId++, x: ex, y: ey,
+                hp: ENEMY_MAX_HP * 1.0 + w * 5, maxHp: ENEMY_MAX_HP * 1.0 + w * 5,
+                speed: capSpeed(ENEMY_BASE_SPEED * 0.8 + w * 0.07, 0.7), angle: 0,
+                type: 'shooter', r: ENEMY_RADIUS, dmg: 15 + w, xpDrop: 10 + w, points: 50 + w * 5, color: '#0ea5e9',
+                cooldown: Math.random() * 1500 + 800
+            });
+        } else if (rnd < probShooter + probRunner && w >= 2) {
+            // Runner: muy rápido pero frágil
+            enemies.push({
+                id: nextEnemyId++, x: ex, y: ey,
+                hp: ENEMY_MAX_HP * 0.6 + w * 3, maxHp: ENEMY_MAX_HP * 0.6 + w * 3,
+                speed: capSpeed(ENEMY_BASE_SPEED * 2.0 + w * 0.12, 1.15), angle: 0,
+                type: 'runner', r: ENEMY_RADIUS * 0.75, dmg: 12 + w, xpDrop: 6 + w, points: 30 + w * 3, color: '#f97316'
+            });
+        } else {
+            enemies.push({
+                id: nextEnemyId++, x: ex, y: ey,
+                hp: ENEMY_MAX_HP + w * 12, maxHp: ENEMY_MAX_HP + w * 12,
+                speed: capSpeed(ENEMY_BASE_SPEED + w * 0.2, 0.85), angle: 0,
+                type: 'normal', r: ENEMY_RADIUS, dmg: 15 + w, xpDrop: 8 + w, points: 20 + w * 2, color: '#ef4444'
+            });
+        }
+    }
 
-        for (let i = 0; i < count; i++) {
-            let ex, ey;
-            if (!isLargeMap) {
-                const side = Math.floor(Math.random() * 4);
-                const pad = ENEMY_RADIUS + 5;
-                if (side === 0) { ex = Math.random() * arcCanvas.width; ey = pad; }
-                else if (side === 1) { ex = arcCanvas.width - pad; ey = Math.random() * arcCanvas.height; }
-                else if (side === 2) { ex = Math.random() * arcCanvas.width; ey = arcCanvas.height - pad; }
-                else { ex = pad; ey = Math.random() * arcCanvas.height; }
-            } else {
-                // Spawn en un anillo alrededor del jugador en mapa infinito
-                const dist = Math.max(arcCanvas.width, arcCanvas.height) * 0.6 + Math.random() * 200;
-                const ang = Math.random() * Math.PI * 2;
-                ex = player.x + Math.cos(ang) * dist;
-                ey = player.y + Math.sin(ang) * dist;
-            }
+    // ── Infinito: The Rift ────────────────────────────────────────────────────
+    const pickOne = list => list[Math.floor(Math.random() * list.length)];
 
-            const rnd = Math.random();
-            if (rnd < probShooter && w >= 3) {
-                // Shooter: Se mantiene a distancia y dispara
-                enemies.push({
-                    id: nextEnemyId++,
-                    x: ex, y: ey,
-                    hp: ENEMY_MAX_HP * 1.0 + w * 5, maxHp: ENEMY_MAX_HP * 1.0 + w * 5,
-                    speed: capSpeed(ENEMY_BASE_SPEED * 0.8 + w * 0.07, 0.7), angle: 0,
-                    type: 'shooter', r: ENEMY_RADIUS, dmg: 15 + w, xpDrop: 10 + w, points: 50 + w * 5, color: '#0ea5e9',
-                    cooldown: Math.random() * 1500 + 800
-                });
-            } else if (rnd < probShooter + probRunner && w >= 2) {
-                // Runner: Muy rápido pero frágil
-                enemies.push({
-                    id: nextEnemyId++,
-                    x: ex, y: ey,
-                    hp: ENEMY_MAX_HP * 0.6 + w * 3, maxHp: ENEMY_MAX_HP * 0.6 + w * 3,
-                    speed: capSpeed(ENEMY_BASE_SPEED * 2.0 + w * 0.12, 1.15), angle: 0,
-                    type: 'runner', r: ENEMY_RADIUS * 0.75, dmg: 12 + w, xpDrop: 6 + w, points: 30 + w * 3, color: '#f97316'
-                });
-            } else {
-                // Normal (Aumentado)
-                enemies.push({
-                    id: nextEnemyId++,
-                    x: ex, y: ey,
-                    hp: ENEMY_MAX_HP + w * 12, maxHp: ENEMY_MAX_HP + w * 12, // más vida
-                    speed: capSpeed(ENEMY_BASE_SPEED + w * 0.2, 0.85), angle: 0,
-                    type: 'normal', r: ENEMY_RADIUS, dmg: 15 + w, xpDrop: 8 + w, points: 20 + w * 2, color: '#ef4444'
-                });
+    // Bioma de una oleada: 0, 1, 2 = mundos; 3 = The Rift (mezcla de todo)
+    const endlessBiome = stage => Math.min(3, Math.floor((stage - 1) / ENDLESS.biomeLength));
+
+    // Qué jefe sale. 'legacy' = uno de los originales
+    function endlessBoss(kindName, stage, biome) {
+        if (kindName === 'superboss') return stage === 15 ? 'legacy' : (stage === 30 ? 'the_core' : pickOne(['the_core', 'legacy']));
+        if (kindName === 'boss') return biome < 3 ? [WORLDS[0].roster.boss, WORLDS[1].roster.boss][biome] || 'legacy'
+            : pickOne(['fracture', 'fracture', 'mainframe', 'sludge_king', 'legacy']);
+        return biome < 3 ? WORLDS[biome].roster.miniboss : pickOne(['traffic_light', 'mother_slime', 'twin_core', 'legacy']);
+    }
+
+    // Enemigos que pueden salir en una oleada del infinito, con sus pesos
+    function endlessPool(stage, biome) {
+        const pool = [{ type: 'legacy', weight: ENDLESS.legacyWeight + biome }];
+        const local = (stage - 1) % ENDLESS.biomeLength + 1; // fase dentro del bioma
+        WORLDS.forEach((wd, i) => {
+            for (const en of wd.roster.enemies) {
+                if (biome === 3) pool.push({ type: en.type, weight: 1 });                    // The Rift: todo mezclado
+                else if (i < biome) pool.push({ type: en.type, weight: en.weight * 0.5 });  // mundos anteriores
+                else if (i === biome && en.from <= local) pool.push({ type: en.type, weight: en.weight * (en.from === local ? 2 : 1) });
             }
+        });
+        // Únicos de The Rift: cada vez más frecuentes desde que aparecen
+        for (const u of ENDLESS.uniques) {
+            if (stage >= u.from) pool.push({ type: u.type, weight: Math.min(4, 1.5 + (stage - u.from) * 0.15) });
+        }
+        return pool;
+    }
+
+    function spawnEndlessWave(stage) {
+        const kind = waveKind(stage);
+        const w = stage;
+        effWave = w;
+        const biome = endlessBiome(stage);
+        theme = biome < 3 ? WORLDS[biome] : ENDLESS.rift;
+        let budget = 4 + Math.floor(w * 2.5);
+        const kindName = kind.superboss ? 'superboss' : kind.boss ? 'boss' : kind.miniboss ? 'miniboss' : null;
+
+        if (kindName) {
+            budget = kind.superboss ? Math.max(1, Math.floor(budget * 0.2)) : (kind.boss ? Math.max(2, Math.floor(budget * 0.4)) : budget);
+            const id = endlessBoss(kindName, stage, biome);
+            if (id === 'legacy') {
+                spawnLegacySpecial(kindName, w);
+                bossWarning = { text: t('boss.legacy_' + kindName), color: kind.superboss ? '#f43f5e' : (kind.boss ? '#a855f7' : '#eab308'), time: kind.superboss ? 3000 : 2500 };
+            } else {
+                const top = kindName === 'miniboss'
+                    ? { x: camera.x + (Math.random() > 0.5 ? 50 : arcCanvas.width - 50), y: camera.y + arcCanvas.height / 2 }
+                    : { x: camera.x + arcCanvas.width / 2, y: camera.y + 60 };
+                spawnBoss(id, top.x, top.y);
+                bossWarning = { text: t('boss.' + id), color: kind.superboss ? '#f43f5e' : (kind.boss ? '#a855f7' : '#eab308'), time: kind.superboss ? 3000 : 2500 };
+            }
+        } else if ((stage - 1) % ENDLESS.biomeLength === 0 && stage > 1) {
+            // Aviso de cambio de bioma
+            bossWarning = { text: t('biome.' + Math.min(biome, 3)), color: theme.border, time: 2500 };
+        }
+
+        const pool = endlessPool(stage, biome);
+        const eliteChance = stage >= 10 ? Math.min(0.3, 0.05 + (stage - 10) * 0.005) : 0;
+        const spawned = {};
+        while (budget > 0) {
+            const open = pool.filter(o => o.type === 'legacy' || !(NB.ENEMY_TYPES[o.type].maxPerWave <= (spawned[o.type] || 0)));
+            const en = NB.Enemies.pickWeighted(open);
+            if (en.type === 'legacy') {
+                const p = randomEdgePoint(ENEMY_RADIUS + 5);
+                spawnLegacyEnemy(p.x, p.y, w);
+                budget -= 1;
+                continue;
+            }
+            spawnRosterEnemy(en.type, { elite: Math.random() < eliteChance });
+            spawned[en.type] = (spawned[en.type] || 0) + 1;
+            budget -= NB.ENEMY_TYPES[en.type].cost;
+        }
+        // Oleadas de élite: un élite original y otro de los nuevos
+        if (kind.elite) {
+            spawnLegacySpecial('elite', w);
+            spawnRosterEnemy(NB.Enemies.pickWeighted(pool.filter(o => o.type !== 'legacy')).type, { elite: true });
         }
     }
 
@@ -1220,22 +1472,119 @@ renderPreview();
         player.shootCooldown = SHOOT_COOLDOWN * player.fireRateMult;
         Sfx.play('shoot');
 
-        const ms = player.multiShot;
-        for (let i = 0; i <= ms; i++) {
-            const offset = (ms === 0) ? 0 : (i - ms / 2) * 0.15;
-            const a = angle + offset;
+        // Bala central; las habilidades de patrón (frontal, diagonal, trasero...) añaden más
+        // Cada disparo es { a: ángulo, off: desplazamiento lateral en px }
+        const shots = [{ a: angle, off: 0 }];
+        NB.Skills.run('onShoot', game, player.powerCounts, shots, angle);
+        const color = bulletColor();
+        for (const s of shots) {
+            const px = Math.cos(s.a + Math.PI / 2) * s.off, py = Math.sin(s.a + Math.PI / 2) * s.off;
             bullets.push({
-                x: player.x, y: player.y,
-                vx: Math.cos(a) * BULLET_SPEED, vy: Math.sin(a) * BULLET_SPEED,
-                pierce: player.pierce || 0, hitList: []
+                x: player.x + px, y: player.y + py,
+                vx: Math.cos(s.a) * BULLET_SPEED, vy: Math.sin(s.a) * BULLET_SPEED,
+                pierce: player.pierce || 0, hitList: [],
+                dmgMult: 1, ricochet: player.ricochet, wallBounce: player.wallBounce, color
             });
         }
+    }
+
+    // Color de las balas según el primer elemento que tenga el jugador
+    function bulletColor() {
+        for (const [id, c] of ELEMENT_COLORS) if (player.powerCounts[id]) return c;
+        return null;
+    }
+
+    // ── Daño y muerte de los enemigos ────────────────────────────────────────────
+    // Único punto donde un enemigo recibe daño (balas, cuchillas, rayos, quemaduras...).
+    // opts: { source: 'bullet' | 'blade' | 'chain' | 'dot' | 'super', bullet, crit, silent }
+    function damageEnemy(e, dmg, opts = {}) {
+        if (e.dead || e.untargetable) return false;
+        dmg *= damageTakenMult(e);
+        e.hp -= dmg;
+        if (!opts.silent && floatTexts.length < 60) {
+            floatTexts.push({
+                x: e.x + (Math.random() * 16 - 8), y: e.y - e.r, text: Math.round(dmg), life: 600,
+                color: opts.crit ? '#f87171' : (opts.source === 'chain' ? '#fde047' : null), big: !!opts.crit
+            });
+        }
+        NB.Skills.run('onHit', game, player.powerCounts, opts.bullet || null, e, dmg, opts);
+        if (e.hp <= 0) { killEnemy(e); return true; }
+        return false;
+    }
+
+    // Marca al enemigo como muerto y da las recompensas. Se quita de la lista al final del frame.
+    function killEnemy(e) {
+        if (e.dead) return;
+        e.dead = true;
+        if (isBigEnemy(e)) shake = Math.max(shake, (e.rank || e.type) === 'miniboss' ? 8 : 16);
+        score += (e.points || 10);
+        dropXp(e.x, e.y, Math.floor(e.xpDrop * player.xpMult));
+        for (let k = 0; k < 12; k++) particles.push(makeParticle(e.x, e.y, '#facc15'));
+        NB.Skills.run('onKill', game, player.powerCounts, e);
+        // Efectos del propio enemigo al morir (dividirse, explotar, revivir a su pareja...)
+        const type = NB.ENEMY_TYPES[e.type];
+        if (type && type.onDeath) type.onDeath(e, game);
+    }
+
+    // Multiplicador del daño que recibe un enemigo (aturdido, protegido por un aura...)
+    function damageTakenMult(e) {
+        const type = NB.ENEMY_TYPES[e.type];
+        let m = (type && type.damageTakenMult) ? type.damageTakenMult(e) : 1;
+        if (NB.Auras) m *= NB.Auras.damageMult(e, enemies);
+        return m;
+    }
+
+    // Efectos de estado de un enemigo: ralentización, quemadura y veneno
+    function updateEnemyStatus(e, dt) {
+        if (e.bladeCd > 0) e.bladeCd -= dt;
+        if (e.slowTime > 0) e.slowTime -= dt;
+        let dps = 0;
+        if (e.burnTime > 0) { e.burnTime -= dt; dps += e.burnDps; }
+        if (e.poisonStacks) dps += e.poisonStacks * e.poisonDps;
+        if (dps <= 0) return;
+        const dmg = dps * dt / 1000;
+        // El número de daño se acumula y se enseña cada medio segundo para no llenar la pantalla
+        e.dotAcc = (e.dotAcc || 0) + dmg;
+        e.dotTick = (e.dotTick || 0) - dt;
+        if (e.dotTick <= 0 && floatTexts.length < 60) {
+            floatTexts.push({ x: e.x, y: e.y - e.r, text: Math.max(1, Math.round(e.dotAcc)), life: 500, color: e.burnTime > 0 ? '#fb923c' : '#a3e635' });
+            e.dotAcc = 0;
+            e.dotTick = 500;
+        }
+        damageEnemy(e, dmg, { source: 'dot', silent: true });
+    }
+
+    // Multiplicador de velocidad por hielo (a los jefes les afecta la mitad)
+    function slowFactor(e) {
+        if (!(e.slowTime > 0)) return 1;
+        return 1 - (isBigEnemy(e) ? e.slowAmt / 2 : e.slowAmt);
+    }
+
+    // Posición de cada cuchilla orbital (la usan la lógica y el dibujo)
+    function bladePositions() {
+        const out = [];
+        for (let k = 0; k < player.blades; k++) {
+            const a = player.bladeAngle + k * Math.PI * 2 / player.blades;
+            const orbit = player.bladeBoost > 0 ? BLADE_ORBIT * 1.45 : BLADE_ORBIT; // «Bulwark» las abre
+            out.push({ x: player.x + Math.cos(a) * orbit, y: player.y + Math.sin(a) * orbit, a });
+        }
+        return out;
     }
 
     // ── Daño y muerte del jugador ────────────────────────────────────────────────
     // Un único sitio para recibir daño, venga de un choque o de una bala
     function damagePlayer(amount) {
         if (player.invincible > 0 || arcState !== 'playing') return;
+        // El escudo de energía absorbe el golpe entero y empieza a recargarse
+        if (player.shieldReady) {
+            player.shieldReady = false;
+            player.shieldTimer = player.shieldMax;
+            player.invincible = 600;
+            Sfx.play('hit');
+            for (let k = 0; k < 10; k++) particles.push(makeParticle(player.x, player.y, '#22d3ee'));
+            NB.Skills.run('onShieldBreak', game, player.powerCounts);
+            return;
+        }
         player.hp -= amount * (1 - Math.min(0.5, player.armor));
         player.invincible = 800;
         flashAlpha = 0.55;
@@ -1423,6 +1772,7 @@ renderPreview();
                 let closest = null;
                 let minDist = Infinity;
                 for (const e of enemies) {
+                    if (e.untargetable) continue;
                     let dx = e.x - player.x, dy = e.y - player.y;
                     let dist = dx * dx + dy * dy;
                     if (dist < minDist) { minDist = dist; closest = e; }
@@ -1440,11 +1790,33 @@ renderPreview();
         if (flashAlpha < 0) flashAlpha = 0;
         if (player.invincible > 0) player.invincible -= dt;
         if (player.shootCooldown > 0) player.shootCooldown -= dt;
+        // Recarga del escudo de energía
+        if (player.shieldMax > 0 && !player.shieldReady) {
+            player.shieldTimer -= dt;
+            if (player.shieldTimer <= 0) player.shieldReady = true;
+        }
+        lightnings = lightnings.filter(l => (l.life -= dt) > 0);
+        blasts = blasts.filter(bl => (bl.life -= dt) > 0);
+        if (player.bladeBoost > 0) player.bladeBoost -= dt;
+        if (synergyBanner) { synergyBanner.time -= dt; if (synergyBanner.time <= 0) synergyBanner = null; }
 
         // Mover balas del jugador
         bullets = bullets.filter(b => {
             b.x += b.vx * factor;
             b.y += b.vy * factor;
+            // «Bouncy Walls»: rebota en los bordes del mapa y puede volver a golpear a los mismos enemigos
+            if (b.wallBounce > 0) {
+                let bounced = false;
+                if (b.x < BULLET_RADIUS || b.x > mapW - BULLET_RADIUS) { b.vx = -b.vx; bounced = true; }
+                if (b.y < BULLET_RADIUS || b.y > mapH - BULLET_RADIUS) { b.vy = -b.vy; bounced = true; }
+                if (bounced) {
+                    b.x = Math.max(BULLET_RADIUS, Math.min(mapW - BULLET_RADIUS, b.x));
+                    b.y = Math.max(BULLET_RADIUS, Math.min(mapH - BULLET_RADIUS, b.y));
+                    b.wallBounce--;
+                    b.hitList = [];
+                    if (game.hasSynergy('pinball')) b.dmgMult *= 1.15;
+                }
+            }
             return b.x > -100 && b.x < mapW + 100 && b.y > -100 && b.y < mapH + 100;
         });
 
@@ -1468,11 +1840,17 @@ renderPreview();
 
         // Comportamiento de Enemigos
         for (const e of enemies) {
+            updateEnemyStatus(e, dt);
+            if (e.dead) continue;
             const dx = player.x - e.x, dy = player.y - e.y;
             const len = Math.sqrt(dx * dx + dy * dy) || 1;
-            let spd = e.speed * factor;
+            let spd = e.speed * factor * slowFactor(e);
 
-            if (e.type === 'shooter' || e.type === 'elite_shooter') {
+            const type = NB.ENEMY_TYPES[e.type];
+            if (type) {
+                // Enemigos de los mundos: cada uno con su comportamiento (js/game/enemies.js)
+                type.update(e, game, dt, factor * slowFactor(e));
+            } else if (e.type === 'shooter' || e.type === 'elite_shooter') {
                 let isElite = (e.type === 'elite_shooter');
                 if (len < 180) {
                     spd = -spd * 0.5;
@@ -1565,56 +1943,86 @@ renderPreview();
             e.x = Math.max(e.r, Math.min(mapW - e.r, e.x));
             e.y = Math.max(e.r, Math.min(mapH - e.r, e.y));
 
-            e.angle = Math.atan2(dy, dx);
+            if (!type) e.angle = Math.atan2(dy, dx);
         }
 
-        // Colisión balas-enemigos
-        for (let i = bullets.length - 1; i >= 0; i--) {
-            const b = bullets[i];
-            for (let j = enemies.length - 1; j >= 0; j--) {
-                const e = enemies[j];
-                if (b.hitList.includes(e.id)) continue;
-                const dx = b.x - e.x, dy = b.y - e.y;
-                const br = b.isSuper ? (b.r || 40) : BULLET_RADIUS;
-                if (dx * dx + dy * dy < (br + e.r) ** 2) {
-                    const dmg = b.isSuper ? b.damage : playerDamage();
-                    e.hp -= dmg;
-                    b.hitList.push(e.id);
-                    Sfx.play('hit');
-                    for (let k = 0; k < 4; k++) particles.push(makeParticle(e.x, e.y, e.color));
-                    if (floatTexts.length < 60) {
-                        floatTexts.push({ x: e.x + (Math.random() * 16 - 8), y: e.y - e.r, text: Math.round(dmg), life: 600 });
-                    }
-                    // Retroceso: los enemigos pequeños se empujan, los jefes casi nada
-                    const isBig = ['boss', 'superboss', 'miniboss'].includes(e.type);
-                    const kb = isBig ? 0.5 : 6;
-                    const bl = Math.hypot(b.vx, b.vy) || 1;
-                    e.x += (b.vx / bl) * kb; e.y += (b.vy / bl) * kb;
+        // Auras (curación de los Mender), avisos de ataques y zonas de daño (láseres, charcos...)
+        NB.Auras.update(dt, game);
+        NB.Telegraphs.update(dt);
+        NB.Hazards.update(dt, game, PLAYER_RADIUS);
 
-                    if (e.hp <= 0) {
-                        if (isBig) shake = Math.max(shake, e.type === 'miniboss' ? 8 : 16);
-                        score += (e.points || 10);
-                        if (player.vampirism) player.hp = Math.min(player.maxHp, player.hp + player.maxHp * player.vampirism);
-                        dropXp(e.x, e.y, Math.floor(e.xpDrop * player.xpMult));
-                        for (let k = 0; k < 12; k++) particles.push(makeParticle(e.x, e.y, '#facc15'));
-                        enemies.splice(j, 1);
-                    }
-                    if (b.isSuper) {
-                        // Super ball no se destruye, tiene perforación infinita
-                    } else if (b.pierce <= 0) {
-                        bullets.splice(i, 1);
-                        break;
-                    } else {
-                        b.pierce--;
+        // Cuchillas orbitales: cada enemigo solo recibe un golpe de cuchilla cada BLADE_HIT_CD ms
+        if (player.blades > 0) {
+            player.bladeAngle += dt * (player.bladeBoost > 0 ? 0.010 : 0.005);
+            for (const bl of bladePositions()) {
+                for (const e of enemies) {
+                    if (e.dead || e.untargetable || e.bladeCd > 0) continue;
+                    const dx = bl.x - e.x, dy = bl.y - e.y;
+                    if (dx * dx + dy * dy < (BLADE_RADIUS + e.r) ** 2) {
+                        e.bladeCd = BLADE_HIT_CD;
+                        Sfx.play('hit');
+                        for (let k = 0; k < 3; k++) particles.push(makeParticle(e.x, e.y, '#22d3ee'));
+                        damageEnemy(e, playerDamage() * 0.5, { source: 'blade' });
                     }
                 }
             }
         }
 
+        // Colisión balas-enemigos
+        for (let i = bullets.length - 1; i >= 0; i--) {
+            const b = bullets[i];
+            for (const e of enemies) {
+                if (e.dead || e.untargetable || b.hitList.includes(e.id)) continue;
+                const dx = b.x - e.x, dy = b.y - e.y;
+                const br = b.isSuper ? (b.r || 40) : BULLET_RADIUS;
+                if (dx * dx + dy * dy < (br + e.r) ** 2) {
+                    b.hitList.push(e.id);
+                    const etype = NB.ENEMY_TYPES[e.type];
+                    if (!b.isSuper && etype && etype.blocksBullet && etype.blocksBullet(e, b)) {
+                        // La bala choca contra el escudo: chispa y se destruye sin hacer daño
+                        for (let k = 0; k < 5; k++) particles.push(makeParticle(b.x, b.y, '#a5f3fc'));
+                        bullets.splice(i, 1);
+                        break;
+                    }
+                    let dmg, crit = false;
+                    if (b.isSuper) {
+                        dmg = b.damage;
+                    } else {
+                        dmg = playerDamage() * b.dmgMult;
+                        if (Math.random() < player.critChance) { dmg *= 2; crit = true; }
+                    }
+                    Sfx.play('hit');
+                    for (let k = 0; k < 4; k++) particles.push(makeParticle(e.x, e.y, e.color));
+                    // Retroceso: los enemigos pequeños se empujan, los jefes casi nada
+                    const kb = isBigEnemy(e) ? 0.5 : 6;
+                    const bl = Math.hypot(b.vx, b.vy) || 1;
+                    e.x += (b.vx / bl) * kb; e.y += (b.vy / bl) * kb;
+
+                    damageEnemy(e, dmg, { source: b.isSuper ? 'super' : 'bullet', bullet: b, crit });
+                    if (etype && etype.onBulletHit) etype.onBulletHit(e, b, game);
+
+                    if (b.isSuper) continue; // la Super Ball tiene perforación infinita
+                    if (b.redirected) {      // «Ricochet» la ha mandado a otro enemigo
+                        b.redirected = false;
+                        break;
+                    }
+                    if (crit && game.hasSynergy('sniper')) continue; // «Sniper»: el crítico no gasta perforación
+                    if (b.pierce <= 0) {
+                        bullets.splice(i, 1);
+                        break;
+                    }
+                    b.pierce--;
+                }
+            }
+        }
+        // Quitar los enemigos que han muerto este frame (por balas, cuchillas, rayos o quemaduras)
+        enemies = enemies.filter(e => !e.dead);
+
         // Colisión enemigos-jugador
         if (player.invincible <= 0) {
             for (let j = enemies.length - 1; j >= 0; j--) {
                 const e = enemies[j];
+                if (e.untargetable) continue;
                 const dx = player.x - e.x, dy = player.y - e.y;
                 if (dx * dx + dy * dy < (PLAYER_RADIUS + e.r - 4) ** 2) {
                     damagePlayer(e.dmg);
@@ -1651,6 +2059,142 @@ renderPreview();
     }
 
     // ── Render ────────────────────────────────────────────────────────────────────
+    // ── Suelo ────────────────────────────────────────────────────────────────────
+    const FLOOR_TILE = 420;          // tamaño en pantalla de cada baldosa del mosaico (px)
+    // Capa oscura encima del suelo para que los enemigos neón se lean bien (floorDarken en WORLDS)
+    const floorPatterns = new Map(); // un patrón por imagen, creado una sola vez
+    function drawFloor(ctx, img, mapW, mapH, darken) {
+        let pattern = floorPatterns.get(img);
+        if (!pattern) {
+            pattern = ctx.createPattern(img, 'repeat');
+            pattern.setTransform(new DOMMatrix().scale(FLOOR_TILE / img.width));
+            floorPatterns.set(img, pattern);
+        }
+        ctx.fillStyle = pattern;
+        ctx.fillRect(0, 0, mapW, mapH);
+        ctx.fillStyle = `rgba(0, 0, 0, ${darken})`;
+        ctx.fillRect(0, 0, mapW, mapH);
+    }
+
+    // ── Dibujo de entidades (una función por tipo, para cambiarlas por sprites más adelante) ──
+    function drawBullet(ctx, b) {
+        if (b.isSuper) {
+            ctx.shadowColor = '#6366f1'; ctx.shadowBlur = 18;
+            ctx.fillStyle = '#818cf8';
+            ctx.beginPath();
+            ctx.arc(b.x, b.y, b.r || 40, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+            return;
+        }
+        // Las balas con elemento toman su color (fuego, hielo, veneno, rayo)
+        ctx.shadowColor = b.color || '#818cf8'; ctx.shadowBlur = 10;
+        ctx.fillStyle = b.color || '#a5b4fc';
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, BULLET_RADIUS, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    function drawEnemy(ctx, e) {
+        const type = NB.ENEMY_TYPES[e.type];
+        if (type) {
+            // Enemigos de los mundos: cada tipo dibuja su silueta (js/game/enemies.js)
+            type.draw(ctx, e);
+            ctx.shadowBlur = 0;
+        } else {
+            // Enemigos originales (modo infinito): círculo con ojo
+            ctx.shadowColor = e.color; ctx.shadowBlur = 12;
+            ctx.fillStyle = e.color;
+            ctx.beginPath();
+            ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = '#fff';
+            const eyeX = e.x + Math.cos(e.angle) * e.r * 0.5;
+            const eyeY = e.y + Math.sin(e.angle) * e.r * 0.5;
+            ctx.beginPath(); ctx.arc(eyeX, eyeY, e.r * 0.3, 0, Math.PI * 2); ctx.fill();
+        }
+        // Versión élite: borde dorado
+        if (e.elite) {
+            ctx.strokeStyle = '#facc15'; ctx.lineWidth = 2.5;
+            ctx.shadowColor = '#facc15'; ctx.shadowBlur = 10;
+            ctx.beginPath(); ctx.arc(e.x, e.y, e.r + 5, 0, Math.PI * 2); ctx.stroke();
+            ctx.shadowBlur = 0;
+        }
+        // Estados: anillo naranja (quemado), azul (ralentizado) y verde (envenenado)
+        const rings = [];
+        if (e.burnTime > 0) rings.push('#fb923c');
+        if (e.slowTime > 0) rings.push('#67e8f9');
+        if (e.poisonStacks) rings.push('#a3e635');
+        ctx.lineWidth = 2;
+        rings.forEach((c, k) => {
+            ctx.strokeStyle = c;
+            ctx.beginPath(); ctx.arc(e.x, e.y, e.r + 3 + k * 3, 0, Math.PI * 2); ctx.stroke();
+        });
+        // Barra de vida del enemigo
+        const bw = e.r * 2;
+        const bh = 4;
+        const bx = e.x - e.r;
+        const by = e.y - e.r * ((type && type.bar) || 1) - 8 - rings.length * 3;
+        ctx.fillStyle = '#374151';
+        ctx.fillRect(bx, by, bw, bh);
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(bx, by, bw * (Math.max(0, e.hp) / e.maxHp), bh);
+    }
+
+    // Rayo en zigzag entre dos enemigos que se apaga en unos 160 ms
+    function drawLightning(ctx, l) {
+        ctx.globalAlpha = Math.min(1, l.life / 100);
+        ctx.strokeStyle = '#fde047'; ctx.lineWidth = 2.5;
+        ctx.shadowColor = '#facc15'; ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.moveTo(l.x1, l.y1);
+        const steps = 5;
+        for (let k = 1; k < steps; k++) {
+            const f = k / steps;
+            ctx.lineTo(l.x1 + (l.x2 - l.x1) * f + (Math.random() - 0.5) * 14, l.y1 + (l.y2 - l.y1) * f + (Math.random() - 0.5) * 14);
+        }
+        ctx.lineTo(l.x2, l.y2);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+        ctx.globalAlpha = 1;
+    }
+
+    // Onda de la explosión de «Thermal Shock»: un anillo que crece y se apaga
+    function drawBlast(ctx, bl) {
+        const f = 1 - bl.life / 250;
+        ctx.globalAlpha = 1 - f;
+        ctx.strokeStyle = '#fdba74'; ctx.lineWidth = 4;
+        ctx.shadowColor = '#f97316'; ctx.shadowBlur = 16;
+        ctx.beginPath(); ctx.arc(bl.x, bl.y, bl.r * (0.4 + 0.6 * f), 0, Math.PI * 2); ctx.stroke();
+        ctx.shadowBlur = 0;
+        ctx.globalAlpha = 1;
+    }
+
+    function drawOrbitBlade(ctx, x, y, a) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(a * 3);
+        ctx.shadowColor = '#22d3ee'; ctx.shadowBlur = 14;
+        ctx.fillStyle = '#a5f3fc';
+        ctx.beginPath();
+        ctx.moveTo(BLADE_RADIUS + 3, 0);
+        ctx.lineTo(0, BLADE_RADIUS * 0.45);
+        ctx.lineTo(-BLADE_RADIUS - 3, 0);
+        ctx.lineTo(0, -BLADE_RADIUS * 0.45);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+    }
+
+    // Anillo del escudo de energía cuando está cargado
+    function drawPlayerShield(ctx, x, y) {
+        ctx.strokeStyle = 'rgba(34,211,238,0.75)'; ctx.lineWidth = 2.5;
+        ctx.shadowColor = '#22d3ee'; ctx.shadowBlur = 12;
+        ctx.beginPath(); ctx.arc(x, y, PLAYER_RADIUS + 7, 0, Math.PI * 2); ctx.stroke();
+        ctx.shadowBlur = 0;
+    }
+
     function arcadeRender() {
         const W = arcCanvas.width, H = arcCanvas.height;
         const isLargeMap = isLargeMapWave(wave);
@@ -1659,7 +2203,7 @@ renderPreview();
         arcCtx.clearRect(0, 0, W, H);
 
         // Fondo
-        arcCtx.fillStyle = world ? world.bg : '#080c14';
+        arcCtx.fillStyle = theme.bg;
         arcCtx.fillRect(0, 0, W, H);
 
         // Temblor de cámara: un desplazamiento aleatorio pequeño que se va apagando
@@ -1668,20 +2212,23 @@ renderPreview();
         arcCtx.save();
         arcCtx.translate(-camera.x + shakeX, -camera.y + shakeY);
 
-        // Fondo cuadriculado
-        arcCtx.strokeStyle = world ? world.grid : '#111827'; arcCtx.lineWidth = .5;
-        const G = 40;
-
-        // Dibujar rejilla limitada por el mapa
-        for (let x = 0; x <= mapW; x += G) {
-            arcCtx.beginPath(); arcCtx.moveTo(x, 0); arcCtx.lineTo(x, mapH); arcCtx.stroke();
-        }
-        for (let y = 0; y <= mapH; y += G) {
-            arcCtx.beginPath(); arcCtx.moveTo(0, y); arcCtx.lineTo(mapW, y); arcCtx.stroke();
+        // Suelo: la imagen del mundo en mosaico; si no ha cargado, la rejilla de siempre
+        const floorImg = theme.floor && NB.Assets.get(theme.floor);
+        if (floorImg) {
+            drawFloor(arcCtx, floorImg, mapW, mapH, theme.floorDarken || 0.3);
+        } else {
+            arcCtx.strokeStyle = theme.grid; arcCtx.lineWidth = .5;
+            const G = 40;
+            for (let x = 0; x <= mapW; x += G) {
+                arcCtx.beginPath(); arcCtx.moveTo(x, 0); arcCtx.lineTo(x, mapH); arcCtx.stroke();
+            }
+            for (let y = 0; y <= mapH; y += G) {
+                arcCtx.beginPath(); arcCtx.moveTo(0, y); arcCtx.lineTo(mapW, y); arcCtx.stroke();
+            }
         }
 
         // Borde del mapa
-        arcCtx.strokeStyle = world ? world.border : '#ef4444'; arcCtx.lineWidth = 4;
+        arcCtx.strokeStyle = theme.border; arcCtx.lineWidth = 4;
         arcCtx.strokeRect(0, 0, mapW, mapH);
 
         // XP Gems
@@ -1703,49 +2250,21 @@ renderPreview();
         arcCtx.globalAlpha = 1;
 
         // Balas
-        for (const b of bullets) {
-            if (b.isSuper) {
-                arcCtx.shadowColor = '#6366f1'; arcCtx.shadowBlur = 18;
-                arcCtx.fillStyle = '#818cf8';
-                arcCtx.beginPath();
-                arcCtx.arc(b.x, b.y, b.r || 40, 0, Math.PI * 2);
-                arcCtx.fill();
-                arcCtx.shadowBlur = 0;
-                continue;
-            }
-            arcCtx.shadowColor = '#818cf8'; arcCtx.shadowBlur = 10;
-            arcCtx.fillStyle = '#a5b4fc';
-            arcCtx.beginPath();
-            arcCtx.arc(b.x, b.y, BULLET_RADIUS, 0, Math.PI * 2);
-            arcCtx.fill();
-        }
+        for (const b of bullets) drawBullet(arcCtx, b);
         arcCtx.shadowBlur = 0;
 
+        // Zonas de daño, avisos de ataques y auras (debajo de los enemigos)
+        NB.Hazards.draw(arcCtx);
+        NB.Telegraphs.draw(arcCtx);
+        NB.Auras.draw(arcCtx, enemies);
+
         // Enemigos
-        for (const e of enemies) {
-            // Cuerpo
-            arcCtx.shadowColor = e.color; arcCtx.shadowBlur = 12;
-            arcCtx.fillStyle = e.color;
-            arcCtx.beginPath();
-            arcCtx.arc(e.x, e.y, e.r, 0, Math.PI * 2);
-            arcCtx.fill();
-            // Ojo/dirección
-            arcCtx.shadowBlur = 0;
-            arcCtx.fillStyle = '#fff';
-            const eyeX = e.x + Math.cos(e.angle) * e.r * 0.5;
-            const eyeY = e.y + Math.sin(e.angle) * e.r * 0.5;
-            arcCtx.beginPath(); arcCtx.arc(eyeX, eyeY, e.r * 0.3, 0, Math.PI * 2); arcCtx.fill();
-            // Barra de vida del enemigo
-            const bw = e.r * 2;
-            const bh = 4;
-            const bx = e.x - e.r;
-            const by = e.y - e.r - 8;
-            arcCtx.fillStyle = '#374151';
-            arcCtx.fillRect(bx, by, bw, bh);
-            arcCtx.fillStyle = '#ef4444';
-            arcCtx.fillRect(bx, by, bw * (Math.max(0, e.hp) / e.maxHp), bh);
-        }
+        for (const e of enemies) drawEnemy(arcCtx, e);
         arcCtx.shadowBlur = 0;
+
+        // Rayos de «Chain Lightning» y explosiones de «Thermal Shock»
+        for (const l of lightnings) drawLightning(arcCtx, l);
+        for (const bl of blasts) drawBlast(arcCtx, bl);
 
         // Balas enemigas
         for (const eb of enemyBullets) {
@@ -1762,6 +2281,8 @@ renderPreview();
         if (!isInv || Math.floor(Date.now() / 80) % 2 === 0) {
             drawHero(arcCtx, player.x, player.y, PLAYER_RADIUS, player.skin, player.angle);
         }
+        if (player.shieldReady) drawPlayerShield(arcCtx, player.x, player.y);
+        for (const bl of bladePositions()) drawOrbitBlade(arcCtx, bl.x, bl.y, bl.a);
 
         if (player.dashDuration > 0) {
             arcCtx.strokeStyle = 'rgba(255,255,255,0.3)';
@@ -1777,7 +2298,8 @@ renderPreview();
         arcCtx.font = 'bold 14px Inter,sans-serif';
         for (const t of floatTexts) {
             arcCtx.globalAlpha = Math.min(1, t.life / 300);
-            arcCtx.fillStyle = '#fde68a';
+            arcCtx.fillStyle = t.color || '#fde68a';
+            arcCtx.font = t.big ? 'bold 19px Inter,sans-serif' : 'bold 14px Inter,sans-serif';
             arcCtx.fillText(t.text, t.x, t.y);
         }
         arcCtx.globalAlpha = 1;
@@ -1807,6 +2329,18 @@ renderPreview();
             arcCtx.fillStyle = bossWarning.color;
             arcCtx.font = `bold ${big}px Inter,sans-serif`;
             arcCtx.fillText(bossWarning.text, W / 2, H * 0.22);
+            arcCtx.shadowBlur = 0;
+            arcCtx.globalAlpha = 1;
+        }
+
+        // Aviso de sinergia activada
+        if (synergyBanner && arcState === 'playing') {
+            arcCtx.globalAlpha = Math.min(1, synergyBanner.time / 400);
+            arcCtx.textAlign = 'center';
+            arcCtx.shadowColor = '#22d3ee'; arcCtx.shadowBlur = 20;
+            arcCtx.fillStyle = '#67e8f9';
+            arcCtx.font = `bold ${Math.min(30, W / 16)}px Inter,sans-serif`;
+            arcCtx.fillText(synergyBanner.text, W / 2, H * 0.32);
             arcCtx.shadowBlur = 0;
             arcCtx.globalAlpha = 1;
         }
@@ -2020,18 +2554,30 @@ renderPreview();
 
     function renderPausePowers() {
         if (!player) return;
+        document.getElementById('pause-powers-title').textContent = t('pause.powers');
         pausePowerList.innerHTML = '';
-        if (player.acquiredPowers.length === 0) {
-            pausePowerList.innerHTML = '<p style="color:var(--muted)">No upgrades yet</p>';
+        const owned = Object.entries(player.powerCounts);
+        if (owned.length === 0) {
+            const empty = document.createElement('p');
+            empty.style.color = 'var(--muted)';
+            empty.textContent = t('pause.none');
+            pausePowerList.appendChild(empty);
             return;
         }
-        // Agrupar las mejoras repetidas: "Multishot ×2"
-        const counts = new Map();
-        for (const p of player.acquiredPowers) counts.set(p, (counts.get(p) || 0) + 1);
-        for (const [p, n] of counts) {
+        // Una fila por habilidad con su nivel: "Front Arrow +1 ×2"
+        for (const [id, n] of owned) {
+            const s = NB.Skills.byId(id);
             const item = document.createElement('div');
-            item.className = 'pause-power-item';
-            item.innerHTML = `<span>${p.icon}</span><span>${p.title}${n > 1 ? ` ×${n}` : ''}</span>`;
+            item.className = `pause-power-item rarity-${s.rarity}`;
+            item.innerHTML = `<span>${s.icon}</span><span>${t('skill.' + id + '.name')}${n > 1 ? ` ×${n}` : ''}</span>`;
+            pausePowerList.appendChild(item);
+        }
+        for (const id of Object.keys(player.synergies)) {
+            const syn = NB.Skills.synergyById(id);
+            const item = document.createElement('div');
+            item.className = 'pause-power-item synergy';
+            item.title = t('synergy.' + id + '.desc');
+            item.innerHTML = `<span>${syn.icon}</span><span>🔗 ${t('synergy.' + id + '.name')}</span>`;
             pausePowerList.appendChild(item);
         }
     }

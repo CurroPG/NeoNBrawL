@@ -35,7 +35,7 @@
                 <p>Improve your hero, spend your coins and prepare for the infinite battle.</p>
             </div>
             <div class="menu-card" id="btn-goto-leaderboard">
-                <span class="card-icon">🏆</span>
+                <img class="card-icon card-icon-img" src="public/procesado/hud/trophy.png" alt="" draggable="false">
                 <h2>Leaderboard</h2>
                 <p>Check your best run and try to beat it.</p>
             </div>
@@ -54,7 +54,7 @@
                     <p>Invest your coins in your hero's training</p>
                 </div>
                 <div class="money-display">
-                    <span class="money-icon">💰</span>
+                    <img class="money-icon ui-icon" src="public/procesado/hud/coin.png" alt="" draggable="false">
                     <span id="shop-money">0</span>
                 </div>
             </div>
@@ -124,8 +124,8 @@
             <div class="worlds-header">
                 <button class="btn-back" id="btn-worlds-back">← Shop</button>
                 <div>
-                    <h2>Choose your world</h2>
-                    <p>Clear every stage and beat the boss to unlock the next one</p>
+                    <h2 id="worlds-title">Choose your world</h2>
+                    <p id="worlds-subtitle">Clear every stage and beat the boss to unlock the next one</p>
                 </div>
             </div>
             <div class="worlds-grid" id="worlds-container"></div>
@@ -149,7 +149,7 @@
                     </div>
                 </div>
                 <div class="hud-item" style="margin-left:.2rem;">
-                    <span class="hud-label">⭐ Lvl</span>
+                    <span class="hud-label"><img class="ui-icon" src="public/procesado/hud/star.png" alt="" draggable="false"> <span id="hud-lvl-label">Lvl</span></span>
                     <span class="hud-val yellow" id="arc-level">1</span>
                 </div>
                 <div class="hud-item" title="Experience">
@@ -161,11 +161,11 @@
             <!-- Wave and Score -->
             <div class="info-hud">
                 <div class="hud-item">
-                    <span class="hud-label" id="arc-wave-label">🌊 Wave</span>
+                    <span class="hud-label"><img class="ui-icon" src="public/procesado/hud/map.png" alt="" draggable="false"> <span id="arc-wave-label">Wave</span></span>
                     <span class="hud-val yellow" id="arc-wave">1</span>
                 </div>
                 <div class="hud-item">
-                    <span class="hud-label">🏅 Score</span>
+                    <span class="hud-label"><img class="ui-icon" src="public/procesado/hud/medal.png" alt="" draggable="false"> <span id="hud-score-label">Score</span></span>
                     <span class="hud-val yellow" id="arc-score">0</span>
                 </div>
             </div>
@@ -178,9 +178,8 @@
             <!-- Level Up Overlay -->
             <div id="arc-levelup-overlay" class="hidden">
                 <div class="info-panel" style="background:transparent;border:none;box-shadow:none;">
-                    <h2 style="text-align:center;font-size:2.2rem;margin-bottom:.5rem;">✨ Level <span
-                            id="arc-lvl-display">2</span>!</h2>
-                    <p style="text-align:center;color:var(--muted);font-size:1.1rem;">Select a power upgrade</p>
+                    <h2 id="arc-lvl-title" style="text-align:center;font-size:2.2rem;margin-bottom:.5rem;">✨ Level 2!</h2>
+                    <p id="arc-lvl-subtitle" style="text-align:center;color:var(--muted);font-size:1.1rem;">Choose a skill</p>
                     <div class="powerup-cards" id="powerup-container"></div>
                 </div>
             </div>
@@ -190,7 +189,7 @@
                 <div class="overlay-content">
                     <h2>⏸ Game Paused</h2>
                     <div class="pause-powers">
-                        <h3>Your Powers</h3>
+                        <h3 id="pause-powers-title">Your Skills</h3>
                         <div id="pause-power-list" class="pause-power-list">
                             <!-- Loaded by JS -->
                         </div>
@@ -205,9 +204,9 @@
             <!-- Victory Overlay -->
             <div id="arc-victory-overlay" class="hidden">
                 <div class="overlay-content victory">
-                    <div class="death-icon">🏆</div>
+                    <img class="death-icon death-icon-img" src="public/procesado/hud/trophy.png" alt="" draggable="false">
                     <h2 id="victory-title">World cleared!</h2>
-                    <div class="death-coins">💰 <span id="victory-coins">+0</span> coins</div>
+                    <div class="death-coins"><img class="ui-icon" src="public/procesado/hud/coin.png" alt="" draggable="false"> <span id="victory-coins">+0</span> <span class="coins-word">coins</span></div>
                     <p class="death-chests" id="victory-chest"></p>
                     <p class="victory-unlock" id="victory-unlock"></p>
                     <div class="overlay-actions vertical">
@@ -220,11 +219,11 @@
             <!-- Death Overlay -->
             <div id="arc-death-overlay" class="hidden">
                 <div class="overlay-content death">
-                    <div class="death-icon">💀</div>
+                    <img class="death-icon death-icon-img" src="public/procesado/hud/broken_heart.png" alt="" draggable="false">
                     <h2>YOU HAVE FALLEN!</h2>
                     <p id="death-stats">Wave reached: <span id="death-wave">0</span> · Score: <span id="death-score">0</span></p>
                     <div class="death-highscore" id="death-new-hs">👑 NEW RECORD! 👑</div>
-                    <div class="death-coins">💰 <span id="death-coins">+0</span> coins</div>
+                    <div class="death-coins"><img class="ui-icon" src="public/procesado/hud/coin.png" alt="" draggable="false"> <span id="death-coins">+0</span> <span class="coins-word">coins</span></div>
                     <p class="death-chests" id="death-chests"></p>
 
                     <div class="overlay-actions vertical">
@@ -255,7 +254,7 @@
             <div class="leaderboard-header">
                 <button class="btn-back" id="btn-leaderboard-back">← Menu</button>
                 <div class="leaderboard-title">
-                    <h2>🏆 Your Record</h2>
+                    <h2><img class="ui-icon" src="public/procesado/hud/trophy.png" alt="" draggable="false"> Your Record</h2>
                     <p>The global ranking is coming back soon</p>
                 </div>
             </div>
@@ -264,7 +263,7 @@
                 <p>Best run on this device</p>
                 <div class="user-best-card">
                     <div class="user-info">
-                        <span>🏆</span>
+                        <img class="ui-icon ui-icon-lg" src="public/procesado/hud/trophy.png" alt="" draggable="false">
                         <span id="user-best-wave">No runs yet</span>
                     </div>
                     <div class="user-score" id="user-best-score">0</div>
@@ -291,6 +290,14 @@
         <div class="transition-character"></div>
     </div>
 
+    <script src="js/i18n.js"></script>
+    <script src="js/assets.js"></script>
+    <script src="js/game/skills.js"></script>
+    <script src="js/game/telegraphs.js"></script>
+    <script src="js/game/patterns.js"></script>
+    <script src="js/game/hazards.js"></script>
+    <script src="js/game/auras.js"></script>
+    <script src="js/game/enemies.js"></script>
     <script src="js/main.js"></script>
 </body>
 

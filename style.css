@@ -1871,3 +1871,43 @@
     font-weight: 700;
     color: #a5b4fc;
 }
+
+/* Rareza de las habilidades (cartas de subida de nivel y lista de la pausa) */
+.powerup-card.rarity-common { border-color: #64748b; }
+.powerup-card.rarity-rare { border-color: #3b82f6; box-shadow: 0 0 14px rgba(59, 130, 246, .25); }
+.powerup-card.rarity-epic { border-color: #a855f7; box-shadow: 0 0 18px rgba(168, 85, 247, .35); }
+.powerup-card.rarity-rare:hover { border-color: #60a5fa; box-shadow: 0 12px 30px rgba(59, 130, 246, .4); }
+.powerup-card.rarity-epic:hover { border-color: #c084fc; box-shadow: 0 12px 30px rgba(168, 85, 247, .5); }
+.pw-rarity {
+    position: absolute;
+    top: 0.5rem;
+    left: 0.6rem;
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #94a3b8;
+}
+.rarity-rare .pw-rarity { color: #60a5fa; }
+.rarity-epic .pw-rarity { color: #c084fc; }
+.pause-power-item.rarity-rare { border-color: #3b82f6; }
+.pause-power-item.rarity-epic { border-color: #a855f7; }
+
+/* Sinergias: pista en la carta y elemento en la lista de la pausa */
+.pw-synergy {
+    display: block;
+    margin-top: 0.6rem;
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #67e8f9;
+}
+.pause-power-item.synergy { border-color: #22d3ee; color: #a5f3fc; }
+
+/* Imágenes de public/procesado (iconos del HUD, mundos y cartas) */
+.ui-icon { width: 1.25em; height: 1.25em; object-fit: contain; vertical-align: -0.25em; }
+.ui-icon-lg { width: 2em; height: 2em; }
+.card-icon-img { width: 3.2rem; height: 3.2rem; object-fit: contain; margin: 0 auto 1rem; display: block; }
+.world-icon-img { width: 64px; height: 64px; object-fit: contain; filter: drop-shadow(0 0 10px var(--world-accent, #6366f1)); }
+.title-icon { width: 1.5em; height: 1.5em; object-fit: contain; vertical-align: -0.35em; }
+.death-icon-img { width: 84px; height: 84px; object-fit: contain; display: block; margin: 0 auto 1rem; }
+.pw-art { width: 72px; height: 72px; object-fit: cover; border-radius: 14px; display: block; margin: 0.4rem auto 0.75rem; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45); }
