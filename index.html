@@ -48,10 +48,10 @@
     <div id="shop" class="screen hidden">
         <div class="shop-container">
             <div class="shop-header">
-                <button class="btn-back" id="btn-shop-back">← Menu</button>
+                <button class="btn-back" id="btn-shop-back" data-i18n="shop.back">← Menu</button>
                 <div class="shop-title">
-                    <h2>Armory and Upgrades</h2>
-                    <p>Invest your coins in your hero's training</p>
+                    <h2 data-i18n="shop.title">Armory and Upgrades</h2>
+                    <p data-i18n="shop.subtitle">Invest your coins in your hero's training</p>
                 </div>
                 <div class="money-display">
                     <img class="money-icon ui-icon" src="public/procesado/hud/coin.png" alt="" draggable="false">
@@ -66,30 +66,38 @@
                             <canvas id="charPreview"></canvas>
                         </div>
                         <div class="hero-stats">
-                            <div class="hero-stat"><span>HP:</span><strong id="stat-hp">100</strong></div>
-                            <div class="hero-stat"><span>Damage:</span><strong id="stat-dmg">10</strong></div>
-                            <div class="hero-stat"><span>Speed:</span><strong id="stat-spd">1.0x</strong></div>
-                            <div class="hero-stat"><span>Range:</span><strong id="stat-mag">120</strong></div>
+                            <div class="hero-stat"><span data-i18n="shop.stat.hp">HP</span><strong id="stat-hp">100</strong></div>
+                            <div class="hero-stat"><span data-i18n="shop.stat.dmg">Damage</span><strong id="stat-dmg">10</strong></div>
+                            <div class="hero-stat"><span data-i18n="shop.stat.spd">Speed</span><strong id="stat-spd">1.0x</strong></div>
+                            <div class="hero-stat"><span data-i18n="shop.stat.mag">Range</span><strong id="stat-mag">120</strong></div>
+                            <div class="hero-stat"><span data-i18n="shop.stat.armor">Armor</span><strong id="stat-armor">0%</strong></div>
+                            <div class="hero-stat"><span data-i18n="shop.stat.crit">Crit</span><strong id="stat-crit">0%</strong></div>
                         </div>
                     </div>
                 </div>
 
                 <div class="shop-main-content">
                     <div class="tabs-header">
-                        <button class="tab-btn active" data-tab="upgrades">Upgrades</button>
-                        <button class="tab-btn" data-tab="skins">Skins</button>
-                        <button class="tab-btn" data-tab="powers">Powers</button>
+                        <button class="tab-btn active" data-tab="gear" data-i18n="shop.tab.gear">Gear</button>
+                        <button class="tab-btn" data-tab="daily" data-i18n="shop.tab.daily">Daily Shop</button>
+                        <button class="tab-btn" data-tab="upgrades" data-i18n="shop.tab.upgrades">Upgrades</button>
+                        <button class="tab-btn" data-tab="powers" data-i18n="shop.tab.powers">Powers</button>
                     </div>
 
-                    <div class="tab-content active" id="tab-upgrades">
+                    <!-- Equipo: huecos equipados e inventario (js/ui/gear.js) -->
+                    <div class="tab-content active" id="tab-gear">
+                        <div id="gear-container"></div>
+                    </div>
+
+                    <!-- Tienda diaria: 6 ofertas que cambian cada día (js/ui/daily-shop.js) -->
+                    <div class="tab-content" id="tab-daily">
+                        <p class="daily-refresh" id="daily-refresh"></p>
+                        <div class="daily-grid" id="daily-container"></div>
+                    </div>
+
+                    <div class="tab-content" id="tab-upgrades">
                         <div class="upgrades-grid" id="upgrades-container">
                             <!-- Upgrades will be loaded dynamically from JS -->
-                        </div>
-                    </div>
-
-                    <div class="tab-content" id="tab-skins">
-                        <div class="skins-grid" id="skins-container">
-                            <!-- Skins here -->
                         </div>
                     </div>
 
@@ -102,14 +110,14 @@
             </div>
 
             <div class="chests-section">
-                <h3>Your Chests</h3>
+                <h3 data-i18n="shop.chests">Your Chests</h3>
                 <div class="chests-grid" id="chests-container">
                     <!-- Chests here -->
                 </div>
             </div>
 
             <div class="shop-footer">
-                <button class="btn btn-primary btn-large" id="btn-start-arcade">TO BATTLE! ⚔️</button>
+                <button class="btn btn-primary btn-large" id="btn-start-arcade" data-i18n="shop.battle">TO BATTLE! ⚔️</button>
             </div>
         </div>
     </div>
@@ -283,6 +291,11 @@
         </div>
     </div>
 
+    <!-- Ficha de una pieza de equipo (la rellena js/ui/gear.js) -->
+    <div id="item-overlay" class="screen hidden">
+        <div class="item-content" id="item-content"></div>
+    </div>
+
     <!-- Shooting Transition Animation -->
     <div id="transition-overlay" class="hidden">
         <div class="transition-flash"></div>
@@ -293,11 +306,14 @@
     <script src="js/i18n.js"></script>
     <script src="js/assets.js"></script>
     <script src="js/game/skills.js"></script>
+    <script src="js/game/equipment.js"></script>
     <script src="js/game/telegraphs.js"></script>
     <script src="js/game/patterns.js"></script>
     <script src="js/game/hazards.js"></script>
     <script src="js/game/auras.js"></script>
     <script src="js/game/enemies.js"></script>
+    <script src="js/ui/gear.js"></script>
+    <script src="js/ui/daily-shop.js"></script>
     <script src="js/main.js"></script>
 </body>
 

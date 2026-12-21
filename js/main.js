@@ -222,13 +222,20 @@ safeBindClick('btn-info-back', () => { window.abandonRun(); showScreen('shop', '
 
 // ── Meta Progresión ────────────────────────────────────────────────────────
 // ── Chests & Rewards ────────────────────────────────────────────────────────
-// Los cofres se ganan al superar oleadas hito (cada 5) y se abren al momento en la tienda
+// Los cofres se ganan al superar oleadas hito (cada 5) y se abren al momento en la tienda.
+// `equip`: probabilidad de dar equipo, cuántas piezas y con qué rarezas (js/game/equipment.js).
+// Las skins están aparcadas: de momento los cofres no las dan. Nombres en i18n.js: chest.<id>
 const CHEST_TYPES = [
-    { id: 'wooden', name: 'Wooden Chest', icon: '📦', minMoney: 10, maxMoney: 30, skinProb: 0.05, powerProb: 0.03, upgradeProb: 0.15, color: '#8b4513' },
-    { id: 'silver', name: 'Silver Chest', icon: '🥈', minMoney: 30, maxMoney: 80, skinProb: 0.10, powerProb: 0.06, upgradeProb: 0.3, color: '#c0c0c0' },
-    { id: 'golden', name: 'Golden Chest', icon: '🥇', minMoney: 100, maxMoney: 250, skinProb: 0.18, powerProb: 0.12, upgradeProb: 0.5, color: '#ffd700' },
-    { id: 'epic', name: 'Epic Chest', icon: '💎', minMoney: 300, maxMoney: 800, skinProb: 0.30, powerProb: 0.20, upgradeProb: 0.8, color: '#a855f7' },
-    { id: 'legendary', name: 'Legendary Chest', icon: '⭐', minMoney: 1000, maxMoney: 2500, skinProb: 0.60, powerProb: 0.40, upgradeProb: 1.0, color: '#ef4444' }
+    { id: 'wooden', icon: '📦', minMoney: 10, maxMoney: 30, powerProb: 0.03, upgradeProb: 0.15, color: '#8b4513',
+        equip: { prob: 0.35, count: 1, weights: { common: 90, rare: 10 } } },
+    { id: 'silver', icon: '🥈', minMoney: 30, maxMoney: 80, powerProb: 0.06, upgradeProb: 0.3, color: '#c0c0c0',
+        equip: { prob: 0.6, count: 1, weights: { common: 70, rare: 25, epic: 5 } } },
+    { id: 'golden', icon: '🥇', minMoney: 100, maxMoney: 250, powerProb: 0.12, upgradeProb: 0.5, color: '#ffd700',
+        equip: { prob: 0.85, count: 1, weights: { common: 45, rare: 40, epic: 13, legendary: 2 } } },
+    { id: 'epic', icon: '💎', minMoney: 300, maxMoney: 800, powerProb: 0.20, upgradeProb: 0.8, color: '#a855f7',
+        equip: { prob: 1, count: 1, weights: { common: 15, rare: 45, epic: 33, legendary: 7 } } },
+    { id: 'legendary', icon: '⭐', minMoney: 1000, maxMoney: 2500, powerProb: 0.40, upgradeProb: 1.0, color: '#ef4444',
+        equip: { prob: 1, count: 2, weights: { rare: 30, epic: 50, legendary: 20 } } }
 ];
 // ── Mundos ─────────────────────────────────────────────────────────────────
 // Cada mundo tiene un número fijo de fases y termina con un jefe.
@@ -309,20 +316,25 @@ const SKINS = [
     { id: 'gold', name: 'Golden', color: '#fbbf24', style: 'normal', weight: 20 }
 ];
 
+// Nombres y descripciones en i18n.js: power.<id>.name y power.<id>.desc
 const SUPERPOWERS_DATA = [
-    { id: 'dash', name: 'Dash', icon: '⚡', desc: 'Quick boost (Space)' },
-    { id: 'superball', name: 'Super Ball', icon: '🔮', desc: 'Giant piercing ball (Space)' }
+    { id: 'dash', icon: '⚡' },
+    { id: 'superball', icon: '🔮' }
 ];
 
 // Daño base que suma cada nivel de «Strength». Era +5 (+50% sobre la base de 10 por nivel),
 // y con pocos niveles la tienda pesaba más que todas las cartas de la partida.
 const DMG_PER_UPGRADE = 3;
+// Daño base del héroe sin nada. Era 10; con el equipamiento todo el mundo lleva un arma
+// (el Blaster común da +3,5), así que se baja a 6,5 para que el arranque siga siendo 10.
+const BASE_DAMAGE = 6.5;
 
+// Nombres y descripciones en i18n.js: upgrade.<id>.name y upgrade.<id>.desc
 const META_UPGRADES = [
-    { id: 'hp', icon: '❤️', name: 'Vitality', desc: '+20 Max HP', levels: 6, basePrice: 100, mult: 1.8 },
-    { id: 'dmg', icon: '💥', name: 'Strength', desc: `+${DMG_PER_UPGRADE} Base Damage`, levels: 6, basePrice: 150, mult: 2.0 },
-    { id: 'spd', icon: '⚡', name: 'Speed', desc: '+8% Base Spd', levels: 6, basePrice: 200, mult: 2.2 },
-    { id: 'mag', icon: '🧲', name: 'Attraction', desc: '+30 Magnet Range', levels: 6, basePrice: 120, mult: 1.7 },
+    { id: 'hp', icon: '❤️', levels: 6, basePrice: 100, mult: 1.8 },
+    { id: 'dmg', icon: '💥', levels: 6, basePrice: 150, mult: 2.0 },
+    { id: 'spd', icon: '⚡', levels: 6, basePrice: 200, mult: 2.2 },
+    { id: 'mag', icon: '🧲', levels: 6, basePrice: 120, mult: 1.7 },
 ];
 
 let meta = {
@@ -336,7 +348,12 @@ let meta = {
     initialBuffs: { hp: 0, dmg: 0, spd: 0, mag: 0 },
     hasPlayed: false,
     worldsCleared: 0,   // cuántos mundos se han superado (desbloquea el siguiente)
-    bestStage: {}       // mejor fase alcanzada en cada mundo { [id]: fase }
+    bestStage: {},      // mejor fase alcanzada en cada mundo { [id]: fase }
+    // Equipamiento (js/game/equipment.js): piezas { uid, id, rarity, level } y las equipadas por hueco
+    inventory: [],
+    equipped: { weapon: null, armor: null, ring: null },
+    nextItemUid: 1,
+    dailyShop: { day: '', bought: [] }   // tienda diaria: día de las ofertas y cuáles se han comprado
 };
 
 function loadMeta() {
@@ -350,6 +367,7 @@ function loadMeta() {
             upgrades: { ...meta.upgrades, ...(parsed.upgrades || {}) },
             initialBuffs: { ...meta.initialBuffs, ...(parsed.initialBuffs || {}) },
             bestStage: { ...(parsed.bestStage || {}) },
+            equipped: { ...meta.equipped, ...(parsed.equipped || {}) },
         };
         // Migraciones de partidas guardadas antiguas
         delete meta.openingChest;
@@ -358,6 +376,39 @@ function loadMeta() {
         meta.chests = (meta.chests || [null, null, null]).map(c => c ? { type: c.type } : null);
     } catch (e) { console.error('Error loading save data', e); }
 }
+// Todo el mundo empieza con un Blaster común equipado (también las partidas guardadas de antes
+// del equipamiento). Además se limpian piezas equipadas que ya no existan.
+function ensureStarterGear() {
+    if (!Array.isArray(meta.inventory)) meta.inventory = [];
+    meta.inventory = meta.inventory.filter(it => it && NB.Equipment.byId(it.id) && NB.Equipment.RARITY[it.rarity]);
+    meta.nextItemUid = Math.max(meta.nextItemUid || 1, ...meta.inventory.map(it => it.uid + 1));
+    for (const slot of NB.Equipment.SLOTS) {
+        const item = NB.Equipment.findItem(meta, meta.equipped[slot]);
+        if (!item || NB.Equipment.byId(item.id).slot !== slot) meta.equipped[slot] = null;
+    }
+    if (!meta.equipped.weapon) {
+        const weapon = meta.inventory.find(it => NB.Equipment.byId(it.id).slot === 'weapon')
+            || NB.Equipment.addItem(meta, 'blaster', 'common');
+        meta.equipped.weapon = weapon.uid;
+    }
+    if (!meta.dailyShop || !Array.isArray(meta.dailyShop.bought)) meta.dailyShop = { day: '', bought: [] };
+}
+
+// Stats con los que empieza una partida: base + tienda + mejoras de cofres + equipo.
+// Los usan la partida (arcadeInit) y el panel de la tienda, así siempre coinciden.
+function heroStats() {
+    const eq = NB.Equipment.totals(meta);
+    return {
+        hp: Math.round(100 + meta.upgrades.hp * 20 + (meta.initialBuffs.hp || 0) + eq.hp),
+        dmg: BASE_DAMAGE + meta.upgrades.dmg * DMG_PER_UPGRADE + (meta.initialBuffs.dmg || 0) + eq.dmg,
+        dmgMult: 1 + eq.dmgPct,
+        spd: 1 + meta.upgrades.spd * 0.08 + (meta.initialBuffs.spd || 0) + eq.spd,
+        mag: Math.round(120 + meta.upgrades.mag * 30 + (meta.initialBuffs.mag || 0) + eq.mag),
+        armor: eq.armor, crit: eq.crit, xp: eq.xp, boss: eq.boss, thorns: eq.thorns,
+        weapon: eq.weapon, legend: eq.legend,
+    };
+}
+
 function saveMeta() {
     try { localStorage.setItem('survival_meta', JSON.stringify(meta)); } catch (e) { /* almacenamiento bloqueado */ }
 }
@@ -373,19 +424,23 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
 });
 
 function updateShopUI() {
-    const elMoney = document.getElementById('shop-money');
-    elMoney.textContent = meta.money;
+    NB.applyTexts(document.getElementById('shop'));
+    document.getElementById('shop-money').textContent = meta.money;
 
     renderUpgrades();
     renderChests();
-    renderSkins();
     renderPowers();
+    NB.GearUI.render();
+    NB.DailyShop.render();
 
-    // Actualizar stats visuales
-    document.getElementById('stat-hp').textContent = 100 + (meta.upgrades.hp * 20) + meta.initialBuffs.hp;
-    document.getElementById('stat-dmg').textContent = 10 + (meta.upgrades.dmg * DMG_PER_UPGRADE) + meta.initialBuffs.dmg;
-    document.getElementById('stat-spd').textContent = (1.0 + (meta.upgrades.spd * 0.08) + meta.initialBuffs.spd).toFixed(2) + 'x';
-    document.getElementById('stat-mag').textContent = 120 + (meta.upgrades.mag * 30) + meta.initialBuffs.mag;
+    // Stats con los que empezará la partida (incluido el equipo)
+    const st = heroStats();
+    document.getElementById('stat-hp').textContent = st.hp;
+    document.getElementById('stat-dmg').textContent = Math.round(st.dmg * st.dmgMult * 10) / 10;
+    document.getElementById('stat-spd').textContent = st.spd.toFixed(2) + 'x';
+    document.getElementById('stat-mag').textContent = st.mag;
+    document.getElementById('stat-armor').textContent = Math.round(st.armor * 100) + '%';
+    document.getElementById('stat-crit').textContent = Math.round(st.crit * 100) + '%';
 }
 
 function renderUpgrades() {
@@ -402,17 +457,17 @@ function renderUpgrades() {
                     <div class="up-header">
                         <div class="up-icon">${up.icon}</div>
                         <div class="up-title">
-                            <h3>${up.name}</h3>
-                            <p>${up.desc}</p>
+                            <h3>${t('upgrade.' + up.id + '.name')}</h3>
+                            <p>${t('upgrade.' + up.id + '.desc', { n: DMG_PER_UPGRADE })}</p>
                         </div>
                     </div>
                     <div class="up-level">
                         ${Array.from({ length: up.levels }).map((_, i) => `<div class="lvl-dot ${i < lvl ? 'active' : ''}"></div>`).join('')}
                     </div>
                     <div class="up-buy">
-                        <span class="price">${isMax ? 'MAX' : `${NB.Assets.icon('hud.coin')} ${price}`}</span>
+                        <span class="price">${isMax ? t('upgrade.max') : `${NB.Assets.icon('hud.coin')} ${price}`}</span>
                         <button class="btn-buy" ${isMax || meta.money < price ? 'disabled' : ''}>
-                            ${isMax ? 'MAXED' : 'UPGRADE'}
+                            ${isMax ? t('upgrade.maxed') : t('upgrade.buy')}
                         </button>
                     </div>
                 `;
@@ -430,16 +485,16 @@ function renderChests() {
         slot.className = 'chest-slot' + (!chest ? ' empty' : '');
 
         if (!chest) {
-            slot.textContent = `Clear wave ${CHEST_MILESTONE}, ${CHEST_MILESTONE * 2}… to earn chests`;
+            slot.textContent = t('chest.empty');
         } else {
-            const type = CHEST_TYPES.find(t => t.id === chest.type) || CHEST_TYPES[0];
+            const type = CHEST_TYPES.find(c => c.id === chest.type) || CHEST_TYPES[0];
             slot.innerHTML = `
                         <div class="chest-icon" style="color: ${type.color}">${type.icon}</div>
                         <div class="chest-info">
-                            <div class="chest-name">${type.name}</div>
-                            <div class="chest-timer">Ready!</div>
+                            <div class="chest-name">${t('chest.' + type.id)}</div>
+                            <div class="chest-timer">${t('chest.ready')}</div>
                         </div>
-                        <button class="btn-chest">OPEN</button>
+                        <button class="btn-chest">${t('chest.open')}</button>
                     `;
             slot.querySelector('.btn-chest').onclick = (e) => {
                 e.stopPropagation();
@@ -447,35 +502,6 @@ function renderChests() {
             };
         }
         container.appendChild(slot);
-    });
-}
-
-function renderSkins() {
-    const container = document.getElementById('skins-container');
-    container.innerHTML = '';
-    SKINS.forEach(skin => {
-        const isUnlocked = meta.unlockedSkins.includes(skin.id);
-        const isSelected = meta.currentSkin === skin.id;
-        const card = document.createElement('div');
-        card.className = `skin-card ${isSelected ? 'selected' : ''}`;
-        card.innerHTML = `
-                    <div class="skin-preview">
-                        <div class="skin-dot" style="background: ${skin.color}"></div>
-                    </div>
-                    <div class="up-title">
-                        <h3>${skin.name}</h3>
-                        <p>${isUnlocked ? (isSelected ? 'Selected' : 'Unlocked') : 'Locked'}</p>
-                    </div>
-                    ${isSelected ? '<div class="check-badge">✓</div>' : ''}
-                `;
-        if (isUnlocked) {
-            card.onclick = () => {
-                meta.currentSkin = skin.id;
-                saveMeta();
-                updateShopUI();
-            };
-        }
-        container.appendChild(card);
     });
 }
 
@@ -491,11 +517,11 @@ function renderPowers() {
                     <div class="up-header">
                         <div class="up-icon">${power.icon}</div>
                         <div class="up-title">
-                            <h3>${power.name}</h3>
-                            <p>${power.desc}</p>
+                            <h3>${t('power.' + power.id + '.name')}</h3>
+                            <p>${t('power.' + power.id + '.desc')}</p>
                         </div>
                     </div>
-                    <p style="font-size: 0.75rem; color: var(--muted)">${isUnlocked ? (isSelected ? 'Selected' : 'Unlocked') : 'Locked'}</p>
+                    <p style="font-size: 0.75rem; color: var(--muted)">${t(isUnlocked ? (isSelected ? 'power.selected' : 'power.unlocked') : 'power.locked')}</p>
                     ${isSelected ? '<div class="check-badge">✓</div>' : ''}
                 `;
         if (isUnlocked) {
@@ -570,22 +596,14 @@ async function openChest(idx, slotElement) {
     meta.money += money;
 
     let rewards = [
-        { text: `${money} Coins`, icon: NB.Assets.icon('hud.coin') }
+        { text: t('reward.coins', { n: money }), icon: NB.Assets.icon('hud.coin') }
     ];
 
-    // Probabilidades
-    if (Math.random() < type.skinProb) {
-        const availableSkinsToken = SKINS.filter(s => !meta.unlockedSkins.includes(s.id));
-        if (availableSkinsToken.length > 0) {
-            const totalW = availableSkinsToken.reduce((a, b) => a + b.weight, 0);
-            let rnd = Math.random() * totalW;
-            let chosenSkin = availableSkinsToken[0];
-            for (const s of availableSkinsToken) {
-                if (rnd < s.weight) { chosenSkin = s; break; }
-                rnd -= s.weight;
-            }
-            meta.unlockedSkins.push(chosenSkin.id);
-            rewards.push({ text: `Skin: ${chosenSkin.name}`, icon: '🎨' });
+    // Equipo: una o varias piezas según el cofre
+    if (Math.random() < type.equip.prob) {
+        for (let k = 0; k < type.equip.count; k++) {
+            const roll = NB.Equipment.rollItem(type.equip.weights);
+            rewards.push(NB.GearUI.rewardFor(NB.Equipment.addItem(meta, roll.id, roll.rarity)));
         }
     }
 
@@ -594,7 +612,7 @@ async function openChest(idx, slotElement) {
         if (availablePowers.length > 0) {
             const power = availablePowers[Math.floor(Math.random() * availablePowers.length)];
             meta.unlockedPowers.push(power.id);
-            rewards.push({ text: `Power: ${power.name}`, icon: power.icon });
+            rewards.push({ text: t('reward.power', { name: t('power.' + power.id + '.name') }), icon: power.icon });
         }
     }
 
@@ -603,12 +621,11 @@ async function openChest(idx, slotElement) {
         const stat = stats[Math.floor(Math.random() * stats.length)];
         const amt = stat === 'spd' ? 0.05 : (stat === 'dmg' ? 2 : 10);
         meta.initialBuffs[stat] += amt;
-        const label = { hp: 'Max HP', dmg: 'Damage', spd: 'Speed', mag: 'Magnet' }[stat];
-        rewards.push({ text: `+${amt} ${label} (permanent)`, icon: '✨' });
+        rewards.push({ text: t('reward.buff', { n: amt, stat: t('shop.stat.' + stat) }), icon: '✨' });
     }
 
     // Mostrar overlay
-    showRewardOverlay(rewards, type.icon);
+    showRewardOverlay(rewards, type.icon, t('reward.chest'));
 
     openingChest = false;
     meta.chests[idx] = null;
@@ -618,18 +635,23 @@ async function openChest(idx, slotElement) {
     if (window.Sfx) window.Sfx.play('levelup');
 }
 
-function showRewardOverlay(rewards, chestIcon) {
+// Ventana de recompensas (cofres y compras de la tienda diaria).
+// `rewards`: [{ text, icon, color? }]; textos e iconos son datos fijos del juego.
+function showRewardOverlay(rewards, chestIcon, title) {
     const overlay = document.getElementById('reward-overlay');
     const list = document.getElementById('reward-list');
     const icon = document.getElementById('reward-chest-icon');
 
     icon.textContent = chestIcon;
+    document.getElementById('reward-title').textContent = title;
+    document.getElementById('btn-reward-close').textContent = t('reward.continue');
     list.innerHTML = '';
 
     rewards.forEach(r => {
         const item = document.createElement('div');
         item.className = 'reward-item';
         item.innerHTML = `<span>${r.icon}</span> ${r.text}`;
+        if (r.color) item.style.color = r.color;
         list.appendChild(item);
     });
 
@@ -651,6 +673,7 @@ function buyUpgrade(id, price) {
 }
 
 loadMeta();
+ensureStarterGear();
 
 // ── Selección de mundo ───────────────────────────────────────────────────────
 function renderWorlds() {
@@ -790,7 +813,6 @@ renderPreview();
     const PLAYER_SPEED = 3.0; 
     const BULLET_SPEED = 9;
     const ENEMY_BASE_SPEED = 1.0;
-    const PLAYER_MAX_HP = 100;
     const ENEMY_MAX_HP = 30;
     const DAMAGE_PER_HIT = 20;
     const LARGE_MAP_WAVE = 15;  // a partir de la oleada siguiente el mapa se agranda y la cámara sigue al jugador
@@ -981,6 +1003,7 @@ renderPreview();
             maxXp = xpForLevel(level); // unas 9-10 subidas en un mundo de 10 fases
             pendingLevelUps++;
             NB.Skills.run('onLevelUp', game, player.powerCounts);
+            if (player.legend.emerald) player.hp = Math.min(player.maxHp, player.hp + player.maxHp * player.legend.emerald.heal);
         }
         if (pendingLevelUps > 0 && arcState === 'playing') triggerLevelUp();
     }
@@ -1003,7 +1026,9 @@ renderPreview();
         elPwrUpCont.innerHTML = '';
 
         // 3 cartas ponderadas por rareza; las que están al máximo no salen y «Patch Up» rellena
-        NB.Skills.pick(player.powerCounts, 3).forEach(s => {
+        // Con el cañón de riel, «Perforación» no sirve: se cuenta como si estuviera al máximo para que no salga
+        const pickCounts = player.weapon === 'railgun' ? { ...player.powerCounts, pierce: 99 } : player.powerCounts;
+        NB.Skills.pick(pickCounts, 3).forEach(s => {
             const owned = player.powerCounts[s.id] || 0;
             const div = document.createElement('div');
             div.className = `powerup-card rarity-${s.rarity}`;
@@ -1061,21 +1086,24 @@ renderPreview();
     // ── Inicialización ────────────────────────────────────────────────────────────
     function arcadeInit() {
         resizeArcCanvas();
-        const bonusHp = (meta.upgrades.hp * 20) + (meta.initialBuffs.hp || 0);
-        const bonusDmg = (meta.upgrades.dmg * DMG_PER_UPGRADE) + (meta.initialBuffs.dmg || 0);
-        const bonusSpd = (meta.upgrades.spd * 0.08) + (meta.initialBuffs.spd || 0);
-        const bonusMag = (meta.upgrades.mag * 30) + (meta.initialBuffs.mag || 0);
+        // Base + tienda + mejoras de cofres + equipo (heroStats, en el ámbito global)
+        const st = heroStats();
 
         player = {
             x: arcCanvas.width / 2, y: arcCanvas.height / 2,
             vx: 0, vy: 0,
-            hp: PLAYER_MAX_HP + bonusHp, maxHp: PLAYER_MAX_HP + bonusHp, invincible: 0, angle: 0,
-            baseDamage: 10 + bonusDmg, dmgMult: 1.0, armor: 0,
-            speedMult: 1.0 + bonusSpd, pierce: 0,
-            shootCooldown: 0, fireRateMult: 1.0, magnetRadius: 120 + bonusMag, xpMult: 1.0,
+            hp: st.hp, maxHp: st.hp, invincible: 0, angle: 0,
+            baseDamage: st.dmg, dmgMult: st.dmgMult, armor: st.armor,
+            speedMult: st.spd, pierce: 0,
+            shootCooldown: 0, fireRateMult: 1.0, magnetRadius: st.mag, xpMult: 1.0 + st.xp,
             powerCooldown: 0, dashDuration: 0,
+            // Equipo: arma, daño extra a jefes y espinas
+            weapon: st.weapon, bossDmg: st.boss, thorns: st.thorns,
+            // Efectos de las piezas legendarias equipadas ({ [id]: valores }) y sus temporizadores
+            legend: st.legend, critMult: st.legend.sapphire ? st.legend.sapphire.crit : 2,
+            shotCount: 0, hasteTimer: 0, furyTimer: 0,
             // Estadísticas que cambian las habilidades (js/game/skills.js)
-            critChance: 0, ricochet: 0, wallBounce: 0,
+            critChance: st.crit, ricochet: 0, wallBounce: 0,
             blades: 0, bladeAngle: 0, bladeBoost: 0,
             shieldMax: 0, shieldReady: false, shieldTimer: 0,
             skin: SKINS.find(s => s.id === meta.currentSkin) || SKINS[0],
@@ -1182,7 +1210,8 @@ renderPreview();
     }
 
     function playerDamage() {
-        return player.baseDamage * Math.max(0.3, player.dmgMult);
+        const fury = player.furyTimer > 0 ? player.legend.ruby.mult : 1;   // rubí legendario
+        return player.baseDamage * Math.max(0.3, player.dmgMult) * fury;
     }
 
     // Punto aleatorio en un borde de la pantalla (para que los enemigos entren desde fuera)
@@ -1469,23 +1498,57 @@ renderPreview();
         if (arcState !== 'playing') return;
         if (player.shootCooldown > 0) return;
 
-        player.shootCooldown = SHOOT_COOLDOWN * player.fireRateMult;
+        // El arma equipada decide la cadencia y cómo son las balas (js/game/equipment.js)
+        const W = NB.Equipment.weaponFire(player.weapon);
+        player.shootCooldown = SHOOT_COOLDOWN * player.fireRateMult * W.cooldown;
         Sfx.play('shoot');
 
         // Bala central; las habilidades de patrón (frontal, diagonal, trasero...) añaden más
         // Cada disparo es { a: ángulo, off: desplazamiento lateral en px }
         const shots = [{ a: angle, off: 0 }];
         NB.Skills.run('onShoot', game, player.powerCounts, shots, angle);
+        // Escopeta: 2 perdigones abiertos alrededor del disparo frontal. Solo ahí, para que
+        // las balas extra de las habilidades no se multipliquen por 3.
+        // Escopeta legendaria («Metralla»): 4 perdigones extra en vez de 2
+        const L = player.legend;
+        if (W.cone && L.shotgun) {
+            for (const k of [-1, -0.5, 0.5, 1]) shots.push({ a: angle + W.cone * k, off: 0 });
+        } else if (W.cone) {
+            shots.push({ a: angle - W.cone, off: 0 }, { a: angle + W.cone, off: 0 });
+        }
+        // Bumerán legendario («Doble»): el disparo frontal se abre en 2 bumeranes en V
+        if (W.boomerang && L.boomerang) {
+            shots[0].a -= L.boomerang.spread;
+            shots[0].twin = true;
+            shots.push({ a: angle + L.boomerang.spread, off: shots[0].off, twin: true });
+        }
+        // Blaster legendario («Carga»): cada 4.º disparo, la bala frontal es grande, x2 y atraviesa 1 más
+        player.shotCount++;
+        const charged = L.blaster && player.shotCount % L.blaster.every === 0;
         const color = bulletColor();
-        for (const s of shots) {
+        shots.forEach((s, idx) => {
             const px = Math.cos(s.a + Math.PI / 2) * s.off, py = Math.sin(s.a + Math.PI / 2) * s.off;
+            const big = charged && idx === 0;
             bullets.push({
                 x: player.x + px, y: player.y + py,
-                vx: Math.cos(s.a) * BULLET_SPEED, vy: Math.sin(s.a) * BULLET_SPEED,
-                pierce: player.pierce || 0, hitList: [],
-                dmgMult: 1, ricochet: player.ricochet, wallBounce: player.wallBounce, color
+                vx: Math.cos(s.a) * W.speed, vy: Math.sin(s.a) * W.speed,
+                pierce: (player.pierce || 0) + (W.pierce || 0) + (big ? 1 : 0), hitList: [],
+                dmgMult: W.dmg * (big ? L.blaster.dmg : 1) * (s.twin ? L.boomerang.dmg : 1), ricochet: player.ricochet, color, charged: big,
+                falloff: W.falloff || 1,
+                // El bumerán no rebota en las paredes: vuelve solo
+                wallBounce: W.boomerang ? 0 : player.wallBounce,
+                kind: player.weapon, r: big ? W.r * 1.6 : W.r, speed: W.speed,
+                range: W.range || 0, traveled: 0,
+                boomerang: !!W.boomerang, returning: false, spin: 0,
             });
-        }
+        });
+    }
+
+    // El bumerán da la vuelta: puede volver a golpear a los enemigos de la ida
+    // (salvo al que acaba de golpear, para que no le dé dos veces en el mismo instante)
+    function turnBoomerang(b, keepId) {
+        b.returning = true;
+        b.hitList = keepId != null ? [keepId] : [];
     }
 
     // Color de las balas según el primer elemento que tenga el jugador
@@ -1500,6 +1563,7 @@ renderPreview();
     function damageEnemy(e, dmg, opts = {}) {
         if (e.dead || e.untargetable) return false;
         dmg *= damageTakenMult(e);
+        if (player.bossDmg && (isBigEnemy(e) || (player.legend.onyx && isElite(e)))) dmg *= 1 + player.bossDmg;   // anillo de ónice
         e.hp -= dmg;
         if (!opts.silent && floatTexts.length < 60) {
             floatTexts.push({
@@ -1521,9 +1585,19 @@ renderPreview();
         dropXp(e.x, e.y, Math.floor(e.xpDrop * player.xpMult));
         for (let k = 0; k < 12; k++) particles.push(makeParticle(e.x, e.y, '#facc15'));
         NB.Skills.run('onKill', game, player.powerCounts, e);
+        // Rubí legendario («Furia»): a veces, +25% de daño durante 3 s
+        if (player.legend.ruby && Math.random() < player.legend.ruby.chance) {
+            player.furyTimer = player.legend.ruby.time;
+            for (let k = 0; k < 10; k++) particles.push(makeParticle(player.x, player.y, '#f43f5e'));
+        }
         // Efectos del propio enemigo al morir (dividirse, explotar, revivir a su pareja...)
         const type = NB.ENEMY_TYPES[e.type];
         if (type && type.onDeath) type.onDeath(e, game);
+    }
+
+    // Élites de los mundos (e.elite) y élites originales del infinito (elite_normal, elite_runner...)
+    function isElite(e) {
+        return !!e.elite || (typeof e.type === 'string' && e.type.startsWith('elite_'));
     }
 
     // Multiplicador del daño que recibe un enemigo (aturdido, protegido por un aura...)
@@ -1531,6 +1605,7 @@ renderPreview();
         const type = NB.ENEMY_TYPES[e.type];
         let m = (type && type.damageTakenMult) ? type.damageTakenMult(e) : 1;
         if (NB.Auras) m *= NB.Auras.damageMult(e, enemies);
+        if (e.overcharge > 0 && player.legend.railgun) m *= player.legend.railgun.mult;   // «Sobrecarga»
         return m;
     }
 
@@ -1538,6 +1613,8 @@ renderPreview();
     function updateEnemyStatus(e, dt) {
         if (e.bladeCd > 0) e.bladeCd -= dt;
         if (e.slowTime > 0) e.slowTime -= dt;
+        if (e.overcharge > 0) e.overcharge -= dt;
+        if (e.stunTime > 0) e.stunTime -= dt;
         let dps = 0;
         if (e.burnTime > 0) { e.burnTime -= dt; dps += e.burnDps; }
         if (e.poisonStacks) dps += e.poisonStacks * e.poisonDps;
@@ -1556,6 +1633,7 @@ renderPreview();
 
     // Multiplicador de velocidad por hielo (a los jefes les afecta la mitad)
     function slowFactor(e) {
+        if (e.stunTime > 0) return isBigEnemy(e) ? 0.5 : 0;   // aturdido por las espinas legendarias
         if (!(e.slowTime > 0)) return 1;
         return 1 - (isBigEnemy(e) ? e.slowAmt / 2 : e.slowAmt);
     }
@@ -1585,7 +1663,10 @@ renderPreview();
             NB.Skills.run('onShieldBreak', game, player.powerCounts);
             return;
         }
-        player.hp -= amount * (1 - Math.min(0.5, player.armor));
+        // Coraza legendaria («Bastión»): con poca vida, la armadura cuenta el doble (con el mismo tope del 50%)
+        const lowHp = player.legend.plate && player.hp < player.maxHp * player.legend.plate.below;
+        player.hp -= amount * (1 - Math.min(0.5, player.armor * (lowHp ? 2 : 1)));
+        if (player.legend.vest) player.hasteTimer = player.legend.vest.time;   // chaleco legendario («Huida»)
         player.invincible = 800;
         flashAlpha = 0.55;
         shake = Math.max(shake, 10);
@@ -1643,7 +1724,7 @@ renderPreview();
         document.getElementById('victory-title').textContent = `${world.icon} ${world.name} cleared!`;
         document.getElementById('victory-coins').textContent = `+${coinsEarned.toLocaleString()}`;
         document.getElementById('victory-chest').textContent = chest
-            ? `${chest.icon} ${chest.name} earned (open it in the shop)`
+            ? `${chest.icon} ${t('chest.' + chest.id)} earned (open it in the shop)`
             : 'Chest slots full: open your chests to make room';
         document.getElementById('victory-unlock').textContent = firstClear
             ? (next ? `🔓 ${next.icon} ${next.name} unlocked!` : '🏆 You cleared every world!') + (worldIdx === 0 ? ' · ♾️ Endless mode unlocked' : '')
@@ -1661,7 +1742,7 @@ renderPreview();
         const chest = grantChest(wave);
         if (chest) {
             runChests.push(chest);
-            return `${chest.icon} ${chest.name} earned!`;
+            return `${chest.icon} ${t('chest.' + chest.id)} earned!`;
         }
         const bonus = 25 * (wave / CHEST_MILESTONE);
         runBonusCoins += bonus;
@@ -1736,7 +1817,7 @@ renderPreview();
         const mapW = isLargeMap ? arcCanvas.width * MAP_SCALE : arcCanvas.width;
         const mapH = isLargeMap ? arcCanvas.height * MAP_SCALE : arcCanvas.height;
 
-        let spd = PLAYER_SPEED * player.speedMult;
+        let spd = PLAYER_SPEED * player.speedMult * (player.hasteTimer > 0 ? player.legend.vest.speed : 1);
         if (player.dashDuration > 0) {
             spd *= 4;
             moveAmount = 1;
@@ -1798,12 +1879,30 @@ renderPreview();
         lightnings = lightnings.filter(l => (l.life -= dt) > 0);
         blasts = blasts.filter(bl => (bl.life -= dt) > 0);
         if (player.bladeBoost > 0) player.bladeBoost -= dt;
+        if (player.hasteTimer > 0) player.hasteTimer -= dt;
+        if (player.furyTimer > 0) player.furyTimer -= dt;
         if (synergyBanner) { synergyBanner.time -= dt; if (synergyBanner.time <= 0) synergyBanner = null; }
 
         // Mover balas del jugador
         bullets = bullets.filter(b => {
             b.x += b.vx * factor;
             b.y += b.vy * factor;
+            if (!b.isSuper) b.traveled += Math.hypot(b.vx, b.vy) * factor;
+            // Bumerán: al llegar a su alcance da la vuelta y persigue al jugador hasta volver a él
+            if (b.boomerang) {
+                b.spin += 0.35 * factor;
+                if (!b.returning && b.traveled >= b.range) turnBoomerang(b);
+                if (b.returning) {
+                    const dx = player.x - b.x, dy = player.y - b.y;
+                    const d = Math.hypot(dx, dy) || 1;
+                    if (d < PLAYER_RADIUS + b.r) return false;
+                    const sp = b.speed * 1.3;
+                    b.vx = dx / d * sp; b.vy = dy / d * sp;
+                }
+                return true;
+            }
+            // Armas de corto alcance (escopeta): la bala desaparece al llegar a su alcance
+            if (b.range && b.traveled >= b.range) return false;
             // «Bouncy Walls»: rebota en los bordes del mapa y puede volver a golpear a los mismos enemigos
             if (b.wallBounce > 0) {
                 let bounced = false;
@@ -1974,7 +2073,7 @@ renderPreview();
             for (const e of enemies) {
                 if (e.dead || e.untargetable || b.hitList.includes(e.id)) continue;
                 const dx = b.x - e.x, dy = b.y - e.y;
-                const br = b.isSuper ? (b.r || 40) : BULLET_RADIUS;
+                const br = b.r || BULLET_RADIUS;
                 if (dx * dx + dy * dy < (br + e.r) ** 2) {
                     b.hitList.push(e.id);
                     const etype = NB.ENEMY_TYPES[e.type];
@@ -1989,7 +2088,7 @@ renderPreview();
                         dmg = b.damage;
                     } else {
                         dmg = playerDamage() * b.dmgMult;
-                        if (Math.random() < player.critChance) { dmg *= 2; crit = true; }
+                        if (Math.random() < player.critChance) { dmg *= player.critMult; crit = true; }
                     }
                     Sfx.play('hit');
                     for (let k = 0; k < 4; k++) particles.push(makeParticle(e.x, e.y, e.color));
@@ -2000,6 +2099,7 @@ renderPreview();
 
                     damageEnemy(e, dmg, { source: b.isSuper ? 'super' : 'bullet', bullet: b, crit });
                     if (etype && etype.onBulletHit) etype.onBulletHit(e, b, game);
+                    if (b.kind === 'railgun' && player.legend.railgun) e.overcharge = player.legend.railgun.time;
 
                     if (b.isSuper) continue; // la Super Ball tiene perforación infinita
                     if (b.redirected) {      // «Ricochet» la ha mandado a otro enemigo
@@ -2007,11 +2107,19 @@ renderPreview();
                         break;
                     }
                     if (crit && game.hasSynergy('sniper')) continue; // «Sniper»: el crítico no gasta perforación
+                    // Bumerán: a la vuelta lo atraviesa todo; a la ida, sin perforación, da la vuelta
+                    if (b.boomerang) {
+                        if (b.returning) continue;
+                        if (b.pierce <= 0) { turnBoomerang(b, e.id); break; }
+                        b.pierce--;
+                        continue;
+                    }
                     if (b.pierce <= 0) {
                         bullets.splice(i, 1);
                         break;
                     }
                     b.pierce--;
+                    b.dmgMult *= b.falloff;   // cañón de riel: cada enemigo atravesado le quita la mitad del daño
                 }
             }
         }
@@ -2026,6 +2134,15 @@ renderPreview();
                 const dx = player.x - e.x, dy = player.y - e.y;
                 if (dx * dx + dy * dy < (PLAYER_RADIUS + e.r - 4) ** 2) {
                     damagePlayer(e.dmg);
+                    // Cota de espinas: devuelve parte de tu daño a quien te toca
+                    if (player.thorns > 0) damageEnemy(e, playerDamage() * player.thorns, { source: 'thorns' });
+                    // Espinas legendarias («Repulsión»): lo empujan y lo dejan quieto un momento
+                    if (player.legend.thorns && !e.dead) {
+                        const d = Math.hypot(dx, dy) || 1, R = player.legend.thorns;
+                        const push = isBigEnemy(e) ? R.push / 4 : R.push;
+                        e.x -= dx / d * push; e.y -= dy / d * push;
+                        e.stunTime = R.stun;
+                    }
                     break;
                 }
             }
@@ -2087,12 +2204,34 @@ renderPreview();
             ctx.shadowBlur = 0;
             return;
         }
-        // Las balas con elemento toman su color (fuego, hielo, veneno, rayo)
-        ctx.shadowColor = b.color || '#818cf8'; ctx.shadowBlur = 10;
-        ctx.fillStyle = b.color || '#a5b4fc';
-        ctx.beginPath();
-        ctx.arc(b.x, b.y, BULLET_RADIUS, 0, Math.PI * 2);
-        ctx.fill();
+        // Cada arma tiene su color; las balas con elemento toman el del elemento (fuego, hielo...)
+        const color = b.color || NB.Equipment.weaponFire(b.kind).color;
+        const r = b.r || BULLET_RADIUS;
+        ctx.save();
+        ctx.shadowColor = color; ctx.shadowBlur = 10;
+        ctx.fillStyle = ctx.strokeStyle = color;
+        if (b.kind === 'railgun') {
+            // Rayo: una estela alargada en la dirección del disparo con un núcleo blanco
+            const len = Math.hypot(b.vx, b.vy) || 1, ux = b.vx / len, uy = b.vy / len;
+            ctx.lineCap = 'round';
+            ctx.lineWidth = r * 1.2;
+            ctx.beginPath(); ctx.moveTo(b.x - ux * 34, b.y - uy * 34); ctx.lineTo(b.x, b.y); ctx.stroke();
+            ctx.shadowBlur = 0; ctx.strokeStyle = '#fff'; ctx.lineWidth = r * 0.45;
+            ctx.beginPath(); ctx.moveTo(b.x - ux * 26, b.y - uy * 26); ctx.lineTo(b.x, b.y); ctx.stroke();
+        } else if (b.kind === 'boomerang') {
+            // Bumerán: una «V» que gira
+            ctx.translate(b.x, b.y); ctx.rotate(b.spin);
+            ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.lineWidth = r * 0.55;
+            ctx.beginPath(); ctx.moveTo(-r, -r * 0.8); ctx.lineTo(0, r * 0.4); ctx.lineTo(r, -r * 0.8); ctx.stroke();
+        } else {
+            // Blaster y perdigones de escopeta: bola de energía (la cargada, con núcleo blanco)
+            ctx.beginPath(); ctx.arc(b.x, b.y, r, 0, Math.PI * 2); ctx.fill();
+            if (b.charged) {
+                ctx.shadowBlur = 0; ctx.fillStyle = '#fff';
+                ctx.beginPath(); ctx.arc(b.x, b.y, r * 0.45, 0, Math.PI * 2); ctx.fill();
+            }
+        }
+        ctx.restore();
     }
 
     function drawEnemy(ctx, e) {
@@ -2126,6 +2265,7 @@ renderPreview();
         if (e.burnTime > 0) rings.push('#fb923c');
         if (e.slowTime > 0) rings.push('#67e8f9');
         if (e.poisonStacks) rings.push('#a3e635');
+        if (e.overcharge > 0) rings.push('#f8fafc');   // «Sobrecarga» del cañón de riel
         ctx.lineWidth = 2;
         rings.forEach((c, k) => {
             ctx.strokeStyle = c;
