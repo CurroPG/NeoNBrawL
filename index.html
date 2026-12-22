@@ -22,22 +22,32 @@
      PANTALLA 1 – MENÚ PRINCIPAL
      ══════════════════════════════════════════════════════════════════════════ -->
     <div id="menu" class="screen">
+        <!-- Cuenta (js/ui/auth-modal.js): «Log in» o el nombre del jugador. Oculto si no hay cuentas -->
+        <div class="account-bar hidden" id="account-bar">
+            <button class="btn btn-secondary account-login" id="btn-account-login" data-i18n="auth.login">Log in</button>
+            <div class="account-user hidden" id="account-user">
+                <span class="account-sync" id="account-sync"></span>
+                <span class="account-name" id="account-name"></span>
+                <button class="btn-back" id="btn-account-logout" data-i18n="auth.logout">Log out</button>
+            </div>
+        </div>
+
         <div class="logo-big">
             <span class="icon">⚔️</span>
             <h1>Neon Brawl</h1>
-            <p>Survive the enemy hordes!</p>
+            <p data-i18n="menu.tagline">Survive the enemy hordes!</p>
         </div>
 
         <div class="menu-cards">
             <div class="menu-card" id="btn-goto-shop">
                 <span class="card-icon">⚔️</span>
-                <h2>Play</h2>
-                <p>Improve your hero, spend your coins and prepare for the infinite battle.</p>
+                <h2 data-i18n="menu.play">Play</h2>
+                <p data-i18n="menu.playDesc">Improve your hero, spend your coins and prepare for the infinite battle.</p>
             </div>
             <div class="menu-card" id="btn-goto-leaderboard">
                 <img class="card-icon card-icon-img" src="public/procesado/hud/trophy.png" alt="" draggable="false">
-                <h2>Leaderboard</h2>
-                <p>Check your best run and try to beat it.</p>
+                <h2 data-i18n="menu.leaderboard">Leaderboard</h2>
+                <p data-i18n="menu.leaderboardDesc">See the best players of The Rift and your position.</p>
             </div>
         </div>
     </div>
@@ -214,12 +224,13 @@
                 <div class="overlay-content victory">
                     <img class="death-icon death-icon-img" src="public/procesado/hud/trophy.png" alt="" draggable="false">
                     <h2 id="victory-title">World cleared!</h2>
+                    <div class="run-summary" id="victory-summary"></div>
                     <div class="death-coins"><img class="ui-icon" src="public/procesado/hud/coin.png" alt="" draggable="false"> <span id="victory-coins">+0</span> <span class="coins-word">coins</span></div>
                     <p class="death-chests" id="victory-chest"></p>
                     <p class="victory-unlock" id="victory-unlock"></p>
                     <div class="overlay-actions vertical">
-                        <button class="btn btn-primary btn-large" id="btn-victory-next">NEXT WORLD ▶</button>
-                        <button class="btn btn-secondary" id="btn-victory-shop">SHOP & UPGRADES</button>
+                        <button class="btn btn-primary btn-large" id="btn-victory-next" data-i18n="victory.next">NEXT WORLD ▶</button>
+                        <button class="btn btn-secondary" id="btn-victory-shop" data-i18n="death.shop">SHOP & UPGRADES</button>
                     </div>
                 </div>
             </div>
@@ -228,16 +239,17 @@
             <div id="arc-death-overlay" class="hidden">
                 <div class="overlay-content death">
                     <img class="death-icon death-icon-img" src="public/procesado/hud/broken_heart.png" alt="" draggable="false">
-                    <h2>YOU HAVE FALLEN!</h2>
-                    <p id="death-stats">Wave reached: <span id="death-wave">0</span> · Score: <span id="death-score">0</span></p>
+                    <h2 data-i18n="death.title">YOU HAVE FALLEN!</h2>
+                    <p id="death-stats"></p>
                     <div class="death-highscore" id="death-new-hs">👑 NEW RECORD! 👑</div>
+                    <div class="death-highscore global hidden" id="death-global-best"></div>
+                    <div class="run-summary" id="death-summary"></div>
                     <div class="death-coins"><img class="ui-icon" src="public/procesado/hud/coin.png" alt="" draggable="false"> <span id="death-coins">+0</span> <span class="coins-word">coins</span></div>
                     <p class="death-chests" id="death-chests"></p>
 
                     <div class="overlay-actions vertical">
-                        <button class="btn btn-primary btn-large" id="btn-arc-death-restart">TRY AGAIN
-                            🔄</button>
-                        <button class="btn btn-secondary" id="btn-arc-death-menu">SHOP & UPGRADES</button>
+                        <button class="btn btn-primary btn-large" id="btn-arc-death-restart" data-i18n="death.retry">TRY AGAIN 🔄</button>
+                        <button class="btn btn-secondary" id="btn-arc-death-menu" data-i18n="death.shop">SHOP & UPGRADES</button>
                     </div>
                 </div>
             </div>
@@ -260,15 +272,35 @@
     <div id="leaderboard" class="screen hidden">
         <div class="leaderboard-container">
             <div class="leaderboard-header">
-                <button class="btn-back" id="btn-leaderboard-back">← Menu</button>
+                <button class="btn-back" id="btn-leaderboard-back" data-i18n="lb.back">← Menu</button>
                 <div class="leaderboard-title">
-                    <h2><img class="ui-icon" src="public/procesado/hud/trophy.png" alt="" draggable="false"> Your Record</h2>
-                    <p>The global ranking is coming back soon</p>
+                    <h2><img class="ui-icon" src="public/procesado/hud/trophy.png" alt="" draggable="false"> <span data-i18n="lb.title">Leaderboard</span></h2>
+                    <p data-i18n="lb.subtitle">The best runs in The Rift</p>
+                </div>
+            </div>
+
+            <!-- Ranking global (js/ui/leaderboard.js). Pestañas preparadas para más métricas -->
+            <div class="lb-global hidden" id="lb-global">
+                <div class="lb-tabs" id="lb-tabs"></div>
+                <div class="leaderboard-content">
+                    <p class="lb-status" id="lb-status"></p>
+                    <table class="leaderboard-table hidden" id="lb-table">
+                        <thead><tr><th>#</th><th data-i18n="lb.player">Player</th><th data-i18n="lb.wave">Wave</th><th id="lb-value-head" data-i18n="lb.score">Score</th></tr></thead>
+                        <tbody id="lb-rows"></tbody>
+                    </table>
+                </div>
+                <!-- Tu posición, siempre a la vista aunque no estés en el top 10 -->
+                <div class="lb-me-wrap hidden" id="lb-me-wrap">
+                    <table class="leaderboard-table"><tbody id="lb-me"></tbody></table>
+                </div>
+                <div class="lb-invite hidden" id="lb-invite">
+                    <p data-i18n="lb.invite">Create an account to appear in the global ranking.</p>
+                    <button class="btn btn-primary" id="btn-lb-login" data-i18n="lb.inviteBtn">Log in / Register</button>
                 </div>
             </div>
 
             <div class="user-best-section">
-                <p>Best run on this device</p>
+                <p data-i18n="lb.localBest">Best run on this device</p>
                 <div class="user-best-card">
                     <div class="user-info">
                         <img class="ui-icon ui-icon-lg" src="public/procesado/hud/trophy.png" alt="" draggable="false">
@@ -291,6 +323,67 @@
         </div>
     </div>
 
+    <!-- Login y registro (js/ui/auth-modal.js) -->
+    <div id="auth-overlay" class="screen hidden">
+        <div class="auth-modal" role="dialog" aria-modal="true">
+            <button class="auth-close" id="btn-auth-close" aria-label="Close">✕</button>
+            <div class="auth-tabs" id="auth-tabs">
+                <button class="auth-tab active" data-auth-tab="login" data-i18n="auth.tab.login">Log in</button>
+                <button class="auth-tab" data-auth-tab="register" data-i18n="auth.tab.register">Register</button>
+            </div>
+
+            <form class="auth-form" id="auth-form-login" novalidate>
+                <label class="auth-field"><span data-i18n="auth.email">Email</span>
+                    <input type="email" id="auth-login-email" autocomplete="email" maxlength="254"></label>
+                <label class="auth-field"><span data-i18n="auth.password">Password</span>
+                    <input type="password" id="auth-login-password" autocomplete="current-password" maxlength="72"></label>
+                <p class="auth-error" id="auth-login-error" role="alert"></p>
+                <button type="submit" class="btn btn-primary auth-submit" id="btn-auth-login" data-i18n="auth.login">Log in</button>
+            </form>
+
+            <form class="auth-form hidden" id="auth-form-register" novalidate>
+                <label class="auth-field"><span data-i18n="auth.username">Username</span>
+                    <input type="text" id="auth-reg-username" autocomplete="username" maxlength="16" spellcheck="false"></label>
+                <p class="auth-hint" id="auth-reg-username-hint" data-i18n="auth.usernameHint">3-16 letters, numbers, _ or -</p>
+                <label class="auth-field"><span data-i18n="auth.email">Email</span>
+                    <input type="email" id="auth-reg-email" autocomplete="email" maxlength="254"></label>
+                <label class="auth-field"><span data-i18n="auth.password">Password</span>
+                    <input type="password" id="auth-reg-password" autocomplete="new-password" maxlength="72"></label>
+                <p class="auth-hint" id="auth-reg-password-hint" data-i18n="auth.passwordHint">At least 8 characters</p>
+                <p class="auth-error" id="auth-register-error" role="alert"></p>
+                <button type="submit" class="btn btn-primary auth-submit" id="btn-auth-register" data-i18n="auth.register">Create account</button>
+            </form>
+
+            <div class="auth-done hidden" id="auth-done">
+                <div class="auth-done-icon">📧</div>
+                <h3 data-i18n="auth.confirmTitle">Check your email</h3>
+                <p data-i18n="auth.confirmText">We sent you a link to confirm your account. Open it and then log in here.</p>
+                <button class="btn btn-primary" id="btn-auth-done" data-i18n="auth.confirmOk">OK</button>
+            </div>
+
+            <p class="auth-note" id="auth-note" data-i18n="auth.note">With an account your progress is saved in the cloud and you can join the global ranking.</p>
+        </div>
+    </div>
+
+    <!-- Elegir progreso al iniciar sesión o si otro dispositivo guardó antes (js/net/cloud-save.js) -->
+    <div id="save-choice-overlay" class="screen hidden">
+        <div class="auth-modal save-choice" role="dialog" aria-modal="true">
+            <h2 data-i18n="save.choiceTitle">Choose your progress</h2>
+            <p class="save-choice-text" id="save-choice-text"></p>
+            <div class="save-options">
+                <button class="save-option" id="btn-save-local">
+                    <span class="save-option-title" data-i18n="save.local">This device</span>
+                    <span class="save-option-info" id="save-local-info"></span>
+                </button>
+                <button class="save-option" id="btn-save-cloud">
+                    <span class="save-option-title" data-i18n="save.cloud">Your account (cloud)</span>
+                    <span class="save-option-info" id="save-cloud-info"></span>
+                </button>
+            </div>
+            <p class="auth-note" data-i18n="save.choiceNote">The progress you don't choose is replaced in your account. Your guest progress on this device is always kept.</p>
+        </div>
+    </div>
+
     <!-- Ficha de una pieza de equipo (la rellena js/ui/gear.js) -->
     <div id="item-overlay" class="screen hidden">
         <div class="item-content" id="item-content"></div>
@@ -303,9 +396,17 @@
         <div class="transition-character"></div>
     </div>
 
+    <!-- supabase-js v2 copiado en lib/ (cuentas, guardado en la nube y ranking). Si falla, el juego sigue como invitado -->
+    <script src="lib/supabase-2.121.0.js"></script>
     <script src="js/i18n.js"></script>
     <script src="js/assets.js"></script>
+    <script src="js/net/config.js"></script>
+    <script src="js/net/net.js"></script>
+    <script src="js/net/auth.js"></script>
+    <script src="js/net/runs.js"></script>
+    <script src="js/net/cloud-save.js"></script>
     <script src="js/game/skills.js"></script>
+    <script src="js/game/run-stats.js"></script>
     <script src="js/game/equipment.js"></script>
     <script src="js/game/telegraphs.js"></script>
     <script src="js/game/patterns.js"></script>
@@ -314,6 +415,8 @@
     <script src="js/game/enemies.js"></script>
     <script src="js/ui/gear.js"></script>
     <script src="js/ui/daily-shop.js"></script>
+    <script src="js/ui/auth-modal.js"></script>
+    <script src="js/ui/leaderboard.js"></script>
     <script src="js/main.js"></script>
 </body>
 

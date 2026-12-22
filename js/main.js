@@ -39,7 +39,10 @@ function showScreen(name, direction = 'right') {
         }
     });
     // Cada pantalla se redibuja al mostrarse, así nunca aparece vacía
+    if (name === 'menu') NB.applyTexts(screens.menu);
     if (name === 'shop') updateShopUI();
+    // Al volver al menú o a la tienda se envían las partidas que quedaron pendientes (sin conexión)
+    if ((name === 'menu' || name === 'shop') && NB.Runs) NB.Runs.flush();
     if (name === 'worlds') renderWorlds();
     if (name === 'info') arcadeStart();
     else arcadeStop();
@@ -337,7 +340,8 @@ const META_UPGRADES = [
     { id: 'mag', icon: '🧲', levels: 6, basePrice: 120, mult: 1.7 },
 ];
 
-let meta = {
+// Progreso inicial de un jugador nuevo
+function defaultMeta() { return {
     money: 0,
     upgrades: { hp: 0, dmg: 0, spd: 0, mag: 0 },
     chests: [null, null, null],
@@ -354,44 +358,62 @@ let meta = {
     equipped: { weapon: null, armor: null, ring: null },
     nextItemUid: 1,
     dailyShop: { day: '', bought: [] }   // tienda diaria: día de las ofertas y cuáles se han comprado
-};
+}; }
+let meta = defaultMeta();
+
+// Versión del formato del guardado (se envía a la nube con cada subida)
+const SAVE_VERSION = 1;
+// Guardado de invitado. Con sesión iniciada se usa otra clave por cuenta (js/net/cloud-save.js)
+const GUEST_SAVE_KEY = 'survival_meta';
+let metaStorageKey = GUEST_SAVE_KEY;
+
+// Convierte un guardado (local o de la nube, de cualquier versión) al formato actual.
+// Aquí van todas las migraciones: mantenlas compatibles con partidas guardadas antiguas.
+function migrateMeta(parsed) {
+    const base = defaultMeta();
+    if (!parsed || typeof parsed !== 'object') return base;
+    const m = {
+        ...base, ...parsed,
+        upgrades: { ...base.upgrades, ...(parsed.upgrades || {}) },
+        initialBuffs: { ...base.initialBuffs, ...(parsed.initialBuffs || {}) },
+        bestStage: { ...(parsed.bestStage || {}) },
+        equipped: { ...base.equipped, ...(parsed.equipped || {}) },
+    };
+    // Migraciones de partidas guardadas antiguas
+    delete m.openingChest;
+    m.unlockedSkins = (Array.isArray(m.unlockedSkins) ? m.unlockedSkins : ['default']).map(id => id === 'spiderman' ? 'circuit' : id);
+    if (m.currentSkin === 'spiderman') m.currentSkin = 'circuit';
+    m.chests = (Array.isArray(m.chests) ? m.chests : [null, null, null]).map(c => c ? { type: c.type } : null);
+    if (!Array.isArray(m.unlockedPowers)) m.unlockedPowers = [];
+    ensureStarterGear(m);
+    return m;
+}
 
 function loadMeta() {
     let saved = null;
-    try { saved = localStorage.getItem('survival_meta'); } catch (e) { /* almacenamiento bloqueado */ }
-    if (!saved) return;
-    try {
-        const parsed = JSON.parse(saved);
-        meta = {
-            ...meta, ...parsed,
-            upgrades: { ...meta.upgrades, ...(parsed.upgrades || {}) },
-            initialBuffs: { ...meta.initialBuffs, ...(parsed.initialBuffs || {}) },
-            bestStage: { ...(parsed.bestStage || {}) },
-            equipped: { ...meta.equipped, ...(parsed.equipped || {}) },
-        };
-        // Migraciones de partidas guardadas antiguas
-        delete meta.openingChest;
-        meta.unlockedSkins = meta.unlockedSkins.map(id => id === 'spiderman' ? 'circuit' : id);
-        if (meta.currentSkin === 'spiderman') meta.currentSkin = 'circuit';
-        meta.chests = (meta.chests || [null, null, null]).map(c => c ? { type: c.type } : null);
-    } catch (e) { console.error('Error loading save data', e); }
+    try { saved = localStorage.getItem(metaStorageKey); } catch (e) { /* almacenamiento bloqueado */ }
+    meta = defaultMeta();
+    if (saved) {
+        try { meta = migrateMeta(JSON.parse(saved)); } catch (e) { console.error('Error loading save data', e); }
+    }
+    ensureStarterGear(meta);
 }
 // Todo el mundo empieza con un Blaster común equipado (también las partidas guardadas de antes
 // del equipamiento). Además se limpian piezas equipadas que ya no existan.
-function ensureStarterGear() {
-    if (!Array.isArray(meta.inventory)) meta.inventory = [];
-    meta.inventory = meta.inventory.filter(it => it && NB.Equipment.byId(it.id) && NB.Equipment.RARITY[it.rarity]);
-    meta.nextItemUid = Math.max(meta.nextItemUid || 1, ...meta.inventory.map(it => it.uid + 1));
+function ensureStarterGear(m) {
+    if (!Array.isArray(m.inventory)) m.inventory = [];
+    m.inventory = m.inventory.filter(it => it && NB.Equipment.byId(it.id) && NB.Equipment.RARITY[it.rarity]);
+    m.nextItemUid = Math.max(m.nextItemUid || 1, ...m.inventory.map(it => it.uid + 1));
     for (const slot of NB.Equipment.SLOTS) {
-        const item = NB.Equipment.findItem(meta, meta.equipped[slot]);
-        if (!item || NB.Equipment.byId(item.id).slot !== slot) meta.equipped[slot] = null;
+        const item = NB.Equipment.findItem(m, m.equipped[slot]);
+        if (!item || NB.Equipment.byId(item.id).slot !== slot) m.equipped[slot] = null;
     }
-    if (!meta.equipped.weapon) {
-        const weapon = meta.inventory.find(it => NB.Equipment.byId(it.id).slot === 'weapon')
-            || NB.Equipment.addItem(meta, 'blaster', 'common');
-        meta.equipped.weapon = weapon.uid;
+    if (!m.equipped.weapon) {
+        const weapon = m.inventory.find(it => NB.Equipment.byId(it.id).slot === 'weapon')
+            || NB.Equipment.addItem(m, 'blaster', 'common');
+        m.equipped.weapon = weapon.uid;
     }
-    if (!meta.dailyShop || !Array.isArray(meta.dailyShop.bought)) meta.dailyShop = { day: '', bought: [] };
+    if (!m.dailyShop || !Array.isArray(m.dailyShop.bought)) m.dailyShop = { day: '', bought: [] };
 }
 
 // Stats con los que empieza una partida: base + tienda + mejoras de cofres + equipo.
@@ -410,7 +432,36 @@ function heroStats() {
 }
 
 function saveMeta() {
-    try { localStorage.setItem('survival_meta', JSON.stringify(meta)); } catch (e) { /* almacenamiento bloqueado */ }
+    try { localStorage.setItem(metaStorageKey, JSON.stringify(meta)); } catch (e) { /* almacenamiento bloqueado */ }
+    if (NB.CloudSave) NB.CloudSave.onLocalSave();   // con sesión, también a la nube (agrupando cambios)
+}
+
+// Lo que el guardado en la nube (js/net/cloud-save.js) necesita del progreso
+NB.Meta = {
+    SAVE_VERSION,
+    GUEST_KEY: GUEST_SAVE_KEY,
+    get: () => meta,
+    worldCount: () => WORLDS.length,
+    // Copia migrada de un guardado, sin tocar el progreso actual
+    normalize: (data) => migrateMeta(JSON.parse(JSON.stringify(data || {}))),
+    // Cambia el progreso activo: usa la clave `key` y, si se pasa `data`, la sobrescribe con él.
+    // Sin `data`, carga lo que haya guardado en esa clave.
+    use(key, data) {
+        metaStorageKey = key;
+        if (data !== undefined) {
+            meta = migrateMeta(JSON.parse(JSON.stringify(data || {})));
+            try { localStorage.setItem(key, JSON.stringify(meta)); } catch (e) { /* almacenamiento bloqueado */ }
+        } else {
+            loadMeta();
+        }
+        refreshMetaUI();
+    },
+};
+
+// Redibuja lo que se esté viendo después de cambiar de progreso (login, logout o nube)
+function refreshMetaUI() {
+    if (!screens.shop.classList.contains('hidden')) updateShopUI();
+    if (!screens.worlds.classList.contains('hidden')) renderWorlds();
 }
 
 // ── Tabs ───────────────────────────────────────────────────────────────────
@@ -673,7 +724,6 @@ function buyUpgrade(id, price) {
 }
 
 loadMeta();
-ensureStarterGear();
 
 // ── Selección de mundo ───────────────────────────────────────────────────────
 function renderWorlds() {
@@ -965,6 +1015,7 @@ renderPreview();
     let hintTimer = 0;          // pista de controles en la primera partida
     let runChests = [];         // cofres ganados en esta partida
     let runBonusCoins = 0;      // monedas extra (cofres que no cabían)
+    let runStats = NB.RunStats.create();   // estadísticas de la partida (js/game/run-stats.js)
     let runMode = 'world';      // 'world' (fases fijas) o 'endless'
     let world = WORLDS[0];      // mundo actual (en modo world)
     let theme = WORLDS[0];      // colores del mapa: los del mundo o los del bioma del infinito
@@ -1137,6 +1188,7 @@ renderPreview();
         camera = { x: 0, y: 0 };
         shake = 0; floatTexts = []; bossWarning = null;
         runChests = []; runBonusCoins = 0;
+        runStats = NB.RunStats.create();
         hintTimer = meta.hasPlayed ? 0 : 7000;
         mouseDown = false;
         elLvlOverlay.classList.add('hidden');
@@ -1501,6 +1553,7 @@ renderPreview();
         // El arma equipada decide la cadencia y cómo son las balas (js/game/equipment.js)
         const W = NB.Equipment.weaponFire(player.weapon);
         player.shootCooldown = SHOOT_COOLDOWN * player.fireRateMult * W.cooldown;
+        runStats.shots++;
         Sfx.play('shoot');
 
         // Bala central; las habilidades de patrón (frontal, diagonal, trasero...) añaden más
@@ -1564,6 +1617,7 @@ renderPreview();
         if (e.dead || e.untargetable) return false;
         dmg *= damageTakenMult(e);
         if (player.bossDmg && (isBigEnemy(e) || (player.legend.onyx && isElite(e)))) dmg *= 1 + player.bossDmg;   // anillo de ónice
+        NB.RunStats.addDamageDealt(runStats, dmg, e.hp, opts.crit);
         e.hp -= dmg;
         if (!opts.silent && floatTexts.length < 60) {
             floatTexts.push({
@@ -1580,6 +1634,7 @@ renderPreview();
     function killEnemy(e) {
         if (e.dead) return;
         e.dead = true;
+        countKill(e);
         if (isBigEnemy(e)) shake = Math.max(shake, (e.rank || e.type) === 'miniboss' ? 8 : 16);
         score += (e.points || 10);
         dropXp(e.x, e.y, Math.floor(e.xpDrop * player.xpMult));
@@ -1593,6 +1648,19 @@ renderPreview();
         // Efectos del propio enemigo al morir (dividirse, explotar, revivir a su pareja...)
         const type = NB.ENEMY_TYPES[e.type];
         if (type && type.onDeath) type.onDeath(e, game);
+    }
+
+    // Cuenta la muerte en las estadísticas. Un jefe cuenta como derrotado al morir; los que van
+    // en pareja (Twin Cores) cuentan una sola vez, cuando caen los dos.
+    function countKill(e) {
+        runStats.kills++;
+        if (isElite(e)) runStats.elitesKilled++;
+        if (!isBigEnemy(e)) return;
+        if (e.pair) {
+            const other = e.pair.cores[1 - e.slot];
+            if (other && !other.dead) return;
+        }
+        runStats.bossesKilled++;
     }
 
     // Élites de los mundos (e.elite) y élites originales del infinito (elite_normal, elite_runner...)
@@ -1665,7 +1733,9 @@ renderPreview();
         }
         // Coraza legendaria («Bastión»): con poca vida, la armadura cuenta el doble (con el mismo tope del 50%)
         const lowHp = player.legend.plate && player.hp < player.maxHp * player.legend.plate.below;
-        player.hp -= amount * (1 - Math.min(0.5, player.armor * (lowHp ? 2 : 1)));
+        const taken = amount * (1 - Math.min(0.5, player.armor * (lowHp ? 2 : 1)));
+        NB.RunStats.addDamageTaken(runStats, taken, player.hp);
+        player.hp -= taken;
         if (player.legend.vest) player.hasteTimer = player.legend.vest.time;   // chaleco legendario («Huida»)
         player.invincible = 800;
         flashAlpha = 0.55;
@@ -1698,6 +1768,7 @@ renderPreview();
         meta.money += coinsEarned;
         meta.hasPlayed = true;
         saveMeta();
+        finishRun('death', coinsEarned);
 
         updateHUD();
         showDeathOverlay(coinsEarned, isNewRecord);
@@ -1718,21 +1789,96 @@ renderPreview();
         if (firstClear) meta.worldsCleared = worldIdx + 1;
         // En la primera victoria, cofre del mundo; al repetir, uno de madera
         const chest = grantChestOfType(firstClear ? world.chest : 'wooden');
+        if (chest) runStats.chestsEarned++;
         saveMeta();
+        finishRun('victory', coinsEarned);
 
         const next = WORLDS[worldIdx + 1];
-        document.getElementById('victory-title').textContent = `${world.icon} ${world.name} cleared!`;
+        NB.applyTexts(victoryOverlay);
+        document.getElementById('victory-title').textContent = t('victory.title', { icon: world.icon, name: world.name });
         document.getElementById('victory-coins').textContent = `+${coinsEarned.toLocaleString()}`;
         document.getElementById('victory-chest').textContent = chest
-            ? `${chest.icon} ${t('chest.' + chest.id)} earned (open it in the shop)`
-            : 'Chest slots full: open your chests to make room';
+            ? t('victory.chest', { icon: chest.icon, name: t('chest.' + chest.id) })
+            : t('victory.chestFull');
         document.getElementById('victory-unlock').textContent = firstClear
-            ? (next ? `🔓 ${next.icon} ${next.name} unlocked!` : '🏆 You cleared every world!') + (worldIdx === 0 ? ' · ♾️ Endless mode unlocked' : '')
+            ? (next ? t('victory.unlock', { icon: next.icon, name: next.name }) : t('victory.allClear')) + (worldIdx === 0 ? t('victory.endless') : '')
             : '';
+        renderRunSummary(document.getElementById('victory-summary'));
         const nextBtn = document.getElementById('btn-victory-next');
         nextBtn.classList.toggle('hidden', !next);
         nextBtn.onclick = () => { victoryOverlay.classList.add('hidden'); runConfig = { mode: 'world', worldIdx: worldIdx + 1 }; arcadeInit(); lastTime = performance.now(); };
         victoryOverlay.classList.remove('hidden');
+    }
+
+    // ── Final de la partida: estadísticas y objeto para submit_run ───────────────
+    // Lo que llevaba el jugador: habilidades, sinergias, equipo, skin, superpoder y mascota
+    function runBuild() {
+        const equipment = {};
+        for (const slot of NB.Equipment.SLOTS) {
+            const it = NB.Equipment.findItem(meta, meta.equipped[slot]);
+            equipment[slot] = it ? { id: it.id, rarity: it.rarity, level: it.level } : null;
+        }
+        return {
+            skills: { ...player.powerCounts },
+            synergies: Object.keys(player.synergies),
+            equipment,
+            skin: meta.currentSkin,
+            power: player.power || null,
+            pet: null,                      // todavía no hay mascotas
+            upgrades: { ...meta.upgrades },
+        };
+    }
+
+    // Objeto p_run de la partida actual. result: 'victory' | 'death' | 'abandon'.
+    // Sin `coinsEarned` se calculan como al morir o abandonar.
+    function buildRunPayload(result, coinsEarned) {
+        if (!player) return null;
+        if (coinsEarned == null) coinsEarned = Math.floor(score * COINS_PER_SCORE) + runBonusCoins;
+        return NB.RunStats.buildPayload(runStats, {
+            result, mode: runMode, worldId: world ? world.id : null, stage: wave,
+            score, coins: coinsEarned, level, build: runBuild(),
+        });
+    }
+
+    // Se llama una vez al terminar cada partida (muerte, victoria o abandono)
+    let lastRunPayload = null;
+    function finishRun(result, coinsEarned) {
+        const payload = buildRunPayload(result, coinsEarned);
+        lastRunPayload = payload;
+        // Con sesión iniciada se envía a Supabase (js/net/runs.js); como invitado no hace nada
+        if (NB.Runs) {
+            NB.Runs.submit(payload).then(res => {
+                const best = res && res.data && res.data.new_endless_best;
+                // Solo si sigue a la vista la pantalla de muerte de esta misma partida
+                if (best && lastRunPayload === payload && !deathOverlay.classList.contains('hidden')) {
+                    const el = document.getElementById('death-global-best');
+                    el.textContent = t('death.globalBest');
+                    el.classList.remove('hidden');
+                }
+            }).catch(e => console.warn('submit_run', e));
+        }
+        return payload;
+    }
+
+    // Resumen de la partida (kills, daño y tiempo) en las pantallas de muerte y victoria
+    function renderRunSummary(el) {
+        if (!el) return;
+        el.innerHTML = '';
+        const items = [
+            ['💀', t('summary.kills'), NB.RunStats.formatNumber(runStats.kills)],
+            ['💥', t('summary.damage'), NB.RunStats.formatNumber(runStats.damageDealt)],
+            ['⏱️', t('summary.time'), NB.RunStats.formatTime(runStats.durationMs)],
+        ];
+        for (const [icon, label, value] of items) {
+            const box = document.createElement('div');
+            box.className = 'run-summary-item';
+            const v = document.createElement('strong');
+            v.textContent = value;
+            const l = document.createElement('span');
+            l.textContent = icon + ' ' + label;
+            box.append(v, l);
+            el.appendChild(box);
+        }
     }
 
     // Al superar una oleada hito se gana un cofre (o monedas si no hay hueco)
@@ -1742,16 +1888,19 @@ renderPreview();
         const chest = grantChest(wave);
         if (chest) {
             runChests.push(chest);
-            return `${chest.icon} ${t('chest.' + chest.id)} earned!`;
+            runStats.chestsEarned++;
+            return t('wave.chest', { icon: chest.icon, name: t('chest.' + chest.id) });
         }
         const bonus = 25 * (wave / CHEST_MILESTONE);
         runBonusCoins += bonus;
-        return `Chest slots full: +${bonus} 💰 instead`;
+        return t('wave.chestFull', { n: bonus });
     }
 
     // ── Actualización ─────────────────────────────────────────────────────────────
     function arcadeUpdate(dt) {
         if (arcState === 'dead' || arcState === 'stopped' || arcState === 'levelup' || arcState === 'paused') return;
+        // Tiempo de partida: jugando y en la espera entre oleadas (no en pausa, cartas ni victoria)
+        if (arcState === 'playing' || arcState === 'waveclear') runStats.durationMs += dt;
 
         if (arcState === 'waveclear') {
             waveDelay -= dt;
@@ -2526,7 +2675,7 @@ renderPreview();
         }
     }
 
-    // ── Récord local (el ranking global vuelve cuando se rehaga la base de datos) ──
+    // ── Récord local del infinito (el global está en js/ui/leaderboard.js) ────────
     function getHighScore() {
         try { return parseInt(localStorage.getItem('survivalArcHighScore') || '0', 10) || 0; } catch (e) { return 0; }
     }
@@ -2664,13 +2813,9 @@ renderPreview();
         player.y = Math.min(player.y, arcCanvas.height * scale - PLAYER_RADIUS);
     });
 
-    // ── Clasificación (de momento solo local) ──────────────────────────────────────
+    // ── Clasificación: global y récord local (js/ui/leaderboard.js) ──────────────
     function renderLeaderboard() {
-        const best = getHighScore();
-        let bestWave = 0;
-        try { bestWave = parseInt(localStorage.getItem('survivalArcHighWave') || '0', 10) || 0; } catch (e) { /* nada */ }
-        document.getElementById('user-best-score').textContent = best.toLocaleString();
-        document.getElementById('user-best-wave').textContent = bestWave ? `Wave ${bestWave}` : 'No runs yet';
+        NB.LeaderboardUI.render();
     }
 
     // ── Lógica de Pausa y Muerte ────────────────────────────────────────────────
@@ -2723,18 +2868,21 @@ renderPreview();
     }
 
     function showDeathOverlay(coinsEarned, isNewRecord) {
-        document.getElementById('death-wave').textContent = runMode === 'world' ? `stage ${wave}/${world.stages}` : `wave ${wave}`;
-        document.getElementById('death-score').textContent = score.toLocaleString();
+        NB.applyTexts(deathOverlay);
+        const reached = runMode === 'world' ? t('death.stage', { n: wave, total: world.stages }) : t('death.wave', { n: wave });
+        document.getElementById('death-stats').textContent = t('death.stats', { reached, score: score.toLocaleString() });
         document.getElementById('death-coins').textContent = `+${coinsEarned.toLocaleString()}`;
         const hs = document.getElementById('death-new-hs');
-        hs.textContent = runMode === 'world' ? '👑 NEW BEST STAGE! 👑' : '👑 NEW RECORD! 👑';
+        hs.textContent = runMode === 'world' ? t('death.newBestStage') : t('death.newRecord');
         hs.classList.toggle('hidden', !isNewRecord);
+        document.getElementById('death-global-best').classList.add('hidden');
         const chestsEl = document.getElementById('death-chests');
         chestsEl.textContent = runMode === 'world'
-            ? `Clear all ${world.stages} stages to earn the world chest`
+            ? t('death.worldChestHint', { n: world.stages })
             : runChests.length
-                ? `Chests earned: ${runChests.map(c => c.icon).join(' ')} (open them in the shop)`
-                : `Clear wave ${CHEST_MILESTONE} to earn a chest`;
+                ? t('death.chestsEarned', { icons: runChests.map(c => c.icon).join(' ') })
+                : t('death.chestHint', { n: CHEST_MILESTONE });
+        renderRunSummary(document.getElementById('death-summary'));
         deathOverlay.classList.remove('hidden');
     }
 
@@ -2744,9 +2892,11 @@ renderPreview();
     // Abandonar: te quedas con las monedas ganadas hasta ahora, pero no cuenta como récord
     function abandonRun() {
         if (arcRAF && (arcState === 'playing' || arcState === 'paused' || arcState === 'levelup' || arcState === 'waveclear')) {
-            meta.money += Math.floor(score * COINS_PER_SCORE) + runBonusCoins;
+            const coinsEarned = Math.floor(score * COINS_PER_SCORE) + runBonusCoins;
+            meta.money += coinsEarned;
             meta.hasPlayed = true;
             saveMeta();
+            finishRun('abandon', coinsEarned);
         }
         arcState = 'dead';
         arcadeStop();
@@ -2776,5 +2926,20 @@ renderPreview();
 
     window.renderLeaderboard = renderLeaderboard;
     window.updatePowerButton = updatePowerButton;
+    // Para probar desde la consola: buildRunPayload('death') devuelve el p_run de la partida actual
+    window.buildRunPayload = buildRunPayload;
+    // ¿Hay una partida en curso? (el guardado en la nube no abre diálogos en mitad de una)
+    window.isRunActive = () => !!arcRAF && ['playing', 'paused', 'levelup', 'waveclear'].includes(arcState);
 
 })(); // fin IIFE mini-juego
+
+// ── Cuentas, envío de partidas y guardado en la nube (js/net/*.js) ──────────────
+// Si Supabase no está disponible o AUTH_ENABLED es false, no hace nada y se juega como invitado.
+NB.applyTexts(screens.menu);
+NB.LeaderboardUI.init();
+if (NB.Auth) {
+    if (NB.CloudSave) NB.CloudSave.init();
+    if (NB.AuthUI) NB.AuthUI.init();
+    NB.Auth.init().then(() => { if (NB.Runs) NB.Runs.flush(); });
+    NB.Auth.onChange((user) => { if (user && NB.Runs) NB.Runs.flush(); });
+}
