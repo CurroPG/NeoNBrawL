@@ -94,8 +94,9 @@ window.NB = window.NB || {};
         if (free === false) return { ok: false, error: 'auth.err.usernameTaken' };
         try {
             const options = { data: { username } };
-            // El enlace del email vuelve a esta página (en file:// se usa la Site URL de Supabase)
+            // El enlace del email vuelve a esta página; con doble clic (file://), a la versión publicada
             if (location.protocol.startsWith('http')) options.emailRedirectTo = location.origin + location.pathname;
+            else if (NB.NET_CONFIG.SITE_URL) options.emailRedirectTo = NB.NET_CONFIG.SITE_URL;
             const { data, error } = await client.auth.signUp({ email, password, options });
             if (error) return { ok: false, error: authErrorKey(error) };
             // Con confirmación de email, un email ya registrado devuelve un usuario sin identidades
