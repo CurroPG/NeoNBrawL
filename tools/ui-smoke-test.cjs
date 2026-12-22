@@ -87,14 +87,14 @@ for (const [,file] of html.matchAll(/<script src="([^"]+)"><\/script>/g)) {
     get player(){return player;}, get enemies(){return enemies;},
     openCards(){pendingLevelUps=1;level++;triggerLevelUp();},
     addEnemy:spawnTypedEnemy, damage:damageEnemy, shoot:shootAngle, hurt:damagePlayer,
-    get stats(){return runStats;},
+    get stats(){return runStats;}, get chaos(){return chaos;}, get bonus(){return runBonusCoins;},
     setHint(n){hintTimer=n;}, clear(){enemies.length=0;bullets.length=0;enemyBullets.length=0;},
     enemyDraw:drawEnemy,
     get state(){return arcState;}, get bullets(){return bullets;},
     move(k){keys=k;}, activate:activatePower,
     setAim(x,y){mouseX=x;mouseY=y;},
-    stage(i,n){
-        runConfig=i<0?{mode:'endless'}:{mode:'world',worldIdx:i};
+    stage(i,n,difficulty='normal'){
+        runConfig=i<0?{mode:'endless'}:{mode:'world',worldIdx:i,difficulty};
         arcadeInit();pendingBonusPicks=pendingLevelUps=0;arcState='playing';
         elLvlOverlay.classList.add('hidden');enemies.length=0;wave=n;spawnWave(n);
     }
@@ -190,6 +190,66 @@ sandbox.NB.Music.hold(false);assert(!musicPlayers.at(-1).paused);
 doc.querySelectorAll('.music-switch')[0].click();assert(musicPlayers.at(-1).paused);assert.equal(store.get('nb_music'),'off');
 doc.querySelectorAll('.music-switch')[0].click();assert(!musicPlayers.at(-1).paused);
 run("meta.progression=null; meta.currentHero='core'; meta.worldsCleared=1; NB.setLang('es')");
+// Chaos difficulty, pact and incident logic independent of save/account implementation.
+run("worldDifficulty='normal';meta.worldsCleared=1;meta.chaos=null;showScreen('worlds')");
+$('difficulty-bar').children[1].click();assert.equal($('worlds-container').children.filter(e=>!e.disabled).length,2);
+$('difficulty-bar').children[2].click();assert.equal($('worlds-container').children.filter(e=>!e.disabled).length,1);
+assert(run("NB.Chaos.record(meta,1,'hard',10,true)"));assert(!run("NB.Chaos.record(meta,1,'hard',10,true)"));
+run("renderWorlds()");assert.equal($('worlds-container').children.filter(e=>!e.disabled).length,2);
+$('difficulty-bar').children[0].click();assert.equal(run('meta.worldsCleared'),1);
+const C=sandbox.NB.Chaos,c=C.create('nightmare'),hero={x:200,y:200,hp:50,maxHp:100},map={w:800,h:600};
+assert(!C.choose(c,'overload',hero));c.choice=4;assert(C.choose(c,'overload',hero));assert(!C.choose(c,'repair',hero));assert.equal(c.left,2);
+assert.equal(C.complete(c),0);assert.equal(c.left,1);C.complete(c);assert.equal(c.pact,null);
+c.choice=8;assert(C.choose(c,'bounty',hero));assert.equal(C.complete(c),12);assert.equal(C.complete(c),12);assert.equal(C.complete(c),0);
+c.choice=12;assert(C.choose(c,'repair',hero));assert.equal(hero.hp,75);
+assert.equal(C.incident(c,5,true,()=>0),null);
+C.incident(c,2,false,()=>0);assert.equal(c.event.id,'supply');C.configure(c,hero,map,[], 'neon',()=>0);
+hero.x=c.event.x;hero.y=c.event.y;let gain=0;C.update(c,100,hero,map,()=>{},n=>gain+=n);C.update(c,100,hero,map,()=>{},n=>gain+=n);assert.equal(gain,8);assert.equal(hero.hp,90);
+C.incident(c,3,false,()=>0);assert.equal(c.event.id,'hazard');C.configure(c,hero,map,[],'toxic',()=>0);
+hero.x=c.event.x;hero.y=c.event.y;let hurt=0;
+C.update(c,1399,hero,map,n=>hurt+=n,()=>{});assert.equal(hurt,0);C.update(c,1,hero,map,n=>hurt+=n,()=>{});assert.equal(hurt,12);C.update(c,500,hero,map,n=>hurt+=n,()=>{});assert.equal(hurt,12);
+C.incident(c,4,false,()=>.99);assert.equal(c.event.id,'hunter');const target={hp:40,maxHp:40,speed:1,rank:'normal'};C.configure(c,hero,map,[target],'crimson');assert(target.chaosHunter);assert.equal(C.hunted(c,target),10);assert.equal(C.hunted(c,target),0);
+run("meta.chaos=null;worldDifficulty='normal';showScreen('menu')");
+console.log('PASS: difficulty locks/records, capped pacts, supply pickup, telegraphed hazard and marked bounty.');
+// Release notes: manually accessible to guests and offered once per authenticated account/release.
+// No auth credentials, network or real account service are simulated.
+run("NB.setLang('es');showScreen('menu')");
+// Sin login conectado (aquí no hay Supabase) el botón «Sign in» del invitado está oculto
+assert(!visible('guest-access'));assert(!visible('updates-overlay'));
+assert.equal($('btn-updates').querySelector('[data-i18n]').textContent,'Actualizaciones');
+$('btn-updates').click();assert(visible('updates-overlay'));assert($('menu').inert);
+assert.equal($('updates-cards').children.length,3);assert.equal($('updates-coming').children.length,2);
+assert.equal($('updates-version-badge').textContent,'v0.8.0');
+assert.equal($('updates-release-title').textContent,'Chaos Update');
+$('updates-version').value='identity-progression';
+for(const fn of $('updates-version').listeners.change)fn();
+assert.equal($('updates-version-badge').textContent,'v0.7.0');
+assert.equal($('updates-release-title').textContent,'Identity & Progression');
+$('btn-updates-close').click();assert(!visible('updates-overlay'));assert(!$('menu').inert);
+assert(![...store.keys()].some(k=>k.startsWith('nb_updates_seen_v1:')));
+let loginEvents=0;sandbox.NB.Updates.bindLogin(()=>loginEvents++);assert(visible('guest-access'));$('btn-account-signin').click();assert.equal(loginEvents,1);
+sandbox.NB.Updates.setSession('test-account-A');assert(visible('updates-overlay'));assert(!visible('guest-access'));
+assert.equal($('updates-version-badge').textContent,'v0.8.0');
+$('btn-updates-done').click();assert(!visible('updates-overlay'));assert.equal(store.get('nb_updates_seen_v1:test-account-A'),'chaos-update');
+sandbox.NB.Updates.setSession(null);assert(visible('guest-access'));assert(!visible('updates-overlay'));
+sandbox.NB.Updates.setSession('test-account-A');assert(!visible('updates-overlay'));
+$('btn-updates').click();assert(visible('updates-overlay'));$('btn-updates-close').click();
+sandbox.NB.Updates.setSession('test-account-B');assert(visible('updates-overlay'));
+sandbox.NB.Updates.setSession(null);assert(!visible('updates-overlay'));assert(!store.has('nb_updates_seen_v1:test-account-B'));
+run("showScreen('shop')");sandbox.NB.Updates.setSession('test-account-B');assert(!visible('updates-overlay'));
+run("showScreen('menu')");assert(visible('updates-overlay'));
+$('btn-updates-done').click();assert(store.has('nb_updates_seen_v1:test-account-B'));
+store.set('nb_updates_seen_v1:test-account-C','identity-progression');
+sandbox.NB.Updates.setSession('test-account-C');assert(visible('updates-overlay'));$('btn-updates-close').click();
+assert.equal(store.get('nb_updates_seen_v1:test-account-C'),'chaos-update');
+const originalSet=sandbox.localStorage.setItem,originalGet=sandbox.localStorage.getItem;
+sandbox.localStorage.setItem=()=>{throw new Error('Storage unavailable');};
+sandbox.localStorage.getItem=()=>{throw new Error('Storage unavailable');};
+sandbox.NB.Updates.setSession('test-account-D');assert(visible('updates-overlay'));$('btn-updates-close').click();
+sandbox.NB.Updates.setSession(null);sandbox.NB.Updates.setSession('test-account-D');assert(!visible('updates-overlay'));
+sandbox.localStorage.setItem=originalSet;sandbox.localStorage.getItem=originalGet;
+sandbox.NB.Updates.setSession(null);assert(visible('guest-access'));sandbox.NB.Updates.bindLogin(null);assert(!visible('guest-access'));
+console.log('PASS: visual release notes, history, guest prompt, login bridge, per-account and version dismissal, app navigation and blocked storage.');
 console.log('PASS: agent locks, selection and tradeoffs, mission claims/day rollover, 16 weapon icons, music context and mute.');
 console.log('PASS: 5 chest rarities, skip, reduced motion, single grant, sound + persistence.');
 console.log('PASS: boot, menu, armory, item detail, tabs, upgrades, daily shop, reward, world locks/progress, game initialization, pause/resume, records, ES, chest counter.');
@@ -267,6 +327,13 @@ if(visual)(async()=>{
       if(n<total){
         assert.equal(test.state,'waveclear');
         for(let i=0;i<25;i++)test.update(100);
+        if(test.state==='anomaly'){
+          assert(visible('arc-chaos-overlay'));assert.equal($('chaos-options').children.length,3);
+          const hp=test.player.hp, prior=test.bonus;
+          const choose=$('chaos-options').children[n%2];
+          choose.click();assert.equal(test.state,'playing');assert(!visible('arc-chaos-overlay'));assert.equal(test.chaos.left,2);
+          choose.click();assert.equal(test.chaos.left,2);assert.equal(test.bonus,prior);
+        }
       }
     }
     assert.equal(test.state,'victory');assert(visible('arc-victory-overlay'));
@@ -285,6 +352,14 @@ if(visual)(async()=>{
   assert.equal(run('meta.progression.last.outcome'),'death');
   run("meta.currentHero='echo'");test.stage(0,1);assert(test.player.xpMult>=1.2);assert.equal(test.player.agent,'echo');
   run("meta.currentHero='core';NB.Equipment.findItem(meta,meta.equipped.weapon).rarity='legendary'");test.stage(0,1);test.shoot(0);assert.equal(test.bullets[0].rarity,'legendary');test.render();
+  // Hard clear never modifies the normal record; unlocks Nightmare only here.
+  run("meta.chaos=null;meta.chests=[null,null,null]");
+  test.stage(0,10,'hard');assert.equal(test.chaos.mode,'hard');test.player.invincible=1e7;
+  for(let n=0;n<10&&test.state==='playing';n++){for(const e of [...test.enemies])test.damage(e,1e8,{source:'bullet'});test.update(16);}
+  assert.equal(test.state,'victory');assert(run("NB.Chaos.entry(meta,1,'hard').cleared"));assert(run("NB.Chaos.unlocked(meta,0,'nightmare')"));assert(!run("NB.Chaos.unlocked(meta,1,'nightmare')"));assert.equal(run('meta.worldsCleared'),3);
+  assert(!visible('btn-victory-next'));
+  test.stage(0,2,'nightmare');assert.equal(test.chaos.mode,'nightmare');assert(test.chaos.event);test.render();
+  console.log('PASS: real Hard clear unlocks Nightmare, separate saves, no next-world bypass; event render.');
   console.log('PASS: live hero passives, unique rarity projectile, end-run stats, boss track and 37 simulated stages.');
 
   console.log('PASS: decoded '+images.length+' images; '+types.length+' enemy types rendered; skill cards selectable; simulated combat canvas updated.');

@@ -50,6 +50,8 @@ function showScreen(name, direction = 'right') {
     if (name !== 'info') NB.Music.set('menu');
     if (name === 'info') arcadeStart();
     else arcadeStop();
+    NB.Updates?.onScreen(name);
+    NB.Settings?.close();
 }
 
 // Configuración de la próxima partida: un mundo concreto o el modo infinito
@@ -333,6 +335,7 @@ function defaultMeta() { return {
     currentSkin: 'default',
     currentHero: 'core',
     progression: null,
+    chaos: null,
     unlockedPowers: [],
     currentPower: null,
     initialBuffs: { hp: 0, dmg: 0, spd: 0, mag: 0 },
@@ -374,6 +377,7 @@ function migrateMeta(parsed) {
     ensureStarterGear(m);
     // Agente elegido y misiones/logros (js/game/progression.js). sync() normaliza y reinicia el día
     if (typeof m.currentHero !== 'string') m.currentHero = 'core';
+    NB.Chaos.progress(m);   // meta.chaos.worlds: récords y clears de Difícil y Pesadilla
     NB.Progression.sync(m);
     return m;
 }
@@ -702,7 +706,18 @@ function buyUpgrade(id, price) {
 loadMeta();
 
 // ── Selección de mundo ───────────────────────────────────────────────────────
+let worldDifficulty='normal';
 function renderWorlds() {
+    const selector=document.getElementById('difficulty-bar');
+    selector.innerHTML='';
+    for(const [mode,color] of [['normal','#a6f36a'],['hard','#ffca78'],['nightmare','#fca5a5']]){
+        const b=document.createElement('button');b.className='difficulty-mode'+(worldDifficulty===mode?' active':'');
+        b.style.setProperty('--mode-color',color);b.textContent=t('chaos.'+mode);
+        b.setAttribute('aria-pressed',String(worldDifficulty===mode));
+        b.onclick=()=>{worldDifficulty=mode;NB.Audio.play('pick');renderWorlds();};
+        selector.appendChild(b);
+    }
+    document.getElementById('difficulty-note').textContent=t('chaos.'+worldDifficulty+'.desc');
     document.getElementById('worlds-title').textContent = t('worlds.title');
     document.getElementById('worlds-subtitle').textContent = t('worlds.subtitle');
     document.getElementById('btn-worlds-back').textContent = t('worlds.back');
@@ -734,18 +749,21 @@ function renderWorlds() {
     }
 
     WORLDS.forEach((w, idx) => {
-        const unlocked = idx <= meta.worldsCleared;
-        const cleared = idx < meta.worldsCleared;
-        const best = Number(meta.bestStage[w.id]) || 0;
+        const mode=worldDifficulty;
+        const unlocked=NB.Chaos.unlocked(meta,idx,mode);
+        const record=mode==='normal'?null:NB.Chaos.entry(meta,w.id,mode);
+        const cleared=mode==='normal'?idx<meta.worldsCleared:record.cleared===true;
+        const best=mode==='normal'?Number(meta.bestStage[w.id])||0:Number(record.best)||0;
         const coin = NB.Assets.icon('hud.coin');
-        const status = !unlocked ? t('worlds.locked', { name: WORLDS[idx - 1].name })
+        const status = mode!=='normal' ? (!unlocked?t('chaos.lock.'+(idx>=meta.worldsCleared?'normal':'hard')): cleared?t('chaos.cleared')+' · '+Math.floor(w.repeatCoins*NB.Chaos.MODES[mode].coins)+' '+coin:t('chaos.best',{stage:best,total:w.stages})+' · '+Math.floor(w.repeatCoins*NB.Chaos.MODES[mode].coins)+' '+coin)
+            : !unlocked ? t('worlds.locked', { name: WORLDS[idx - 1].name })
             : cleared ? t('worlds.cleared', { coins: w.repeatCoins, coin })
             : t('worlds.first', { coins: w.firstClearCoins, coin }) + (best ? `<small>${t('worlds.best', { stage: best, total: w.stages })}</small>` : '');
         makeCard({
             name: w.name, image: w.image, floor: w.floor, accent: w.border, bg: w.bg,
             label: t('worlds.num', { n: w.id }), description: t('world.' + w.id + '.desc'),
             details: t('worlds.meta', { n: w.stages, boss: t(w.finalBoss === 'superboss' ? 'worlds.superboss' : 'worlds.boss') }),
-            status, unlocked, cleared, onStart: () => startRun({ mode: 'world', worldIdx: idx }),
+            status, unlocked, cleared, onStart: () => startRun({ mode: 'world', worldIdx: idx, difficulty:mode }),
         });
     });
 
@@ -755,7 +773,7 @@ function renderWorlds() {
     try { best = parseInt(localStorage.getItem('survivalArcHighScore') || '0', 10) || 0; } catch (e) { /* nada */ }
     makeCard({
         name: t('endless.name'), image: 'world.endless', floor: 'floor.endless', accent: '#c084fc', bg: '#0b0614',
-        label: t('worlds.extra'), description: t('endless.desc'), details: t('worlds.endlessMeta'),
+        label: t('worlds.extra'), description: t('endless.desc'), details: worldDifficulty==='normal'?t('worlds.endlessMeta'):t('chaos.rift'),
         status: unlocked ? t('worlds.record', { score: best.toLocaleString() }) : t('worlds.locked', { name: WORLDS[0].name }),
         unlocked, endless: true, onStart: () => startRun({ mode: 'endless' }),
     });
@@ -915,6 +933,7 @@ renderPreview();
     function spawnTypedEnemy(typeId, x, y, opts) {
         const e = NB.Enemies.create(typeId, x, y, effWave, game, opts);
         e.id = nextEnemyId++;
+        if(!isBigEnemy(e))e.speed*=NB.Chaos.MODES[chaos.mode].speed;
         enemies.push(e);
         return e;
     }
@@ -923,6 +942,7 @@ renderPreview();
 
     let arcState; // 'playing' | 'dead' | 'waveclear' | 'stopped' | 'levelup'
     let player, bullets, enemyBullets, enemies, xpGems, particles, wave, score;
+    let chaos=NB.Chaos.create();
     let lightnings = [];        // rayos visibles de «Chain Lightning» { x1, y1, x2, y2, life }
     let blasts = [];            // explosiones de «Thermal Shock» { x, y, r, life }
     let synergyBanner = null;   // aviso de sinergia activada { text, time }
@@ -1096,10 +1116,16 @@ renderPreview();
         };
         runMode = runConfig.mode;
         world = runMode === 'world' ? WORLDS[runConfig.worldIdx] : null;
+        const requested=runConfig.difficulty||'normal';
+        chaos=NB.Chaos.create(world&&NB.Chaos.unlocked(meta,runConfig.worldIdx,requested)?requested:'normal');
+        document.getElementById('arc-chaos-overlay').classList.add('hidden');
+        document.getElementById('chaos-status').classList.add('hidden');
+        NB.applyTexts(document.getElementById('arc-chaos-overlay'));
         // Icono (imagen) + nombre: son datos fijos del juego, así que innerHTML es seguro
         document.getElementById('arc-title').innerHTML = world
             ? `${NB.Assets.icon(world.image, 'title-icon')} ${world.name}`
             : `${NB.Assets.icon('world.endless', 'title-icon')} ${t('endless.name')}`;
+        if(chaos.mode!=='normal')document.getElementById('arc-title').appendChild(Object.assign(document.createElement('span'),{className:'difficulty-badge',textContent:' · '+t('chaos.'+chaos.mode)}));
         theme = world || WORLDS[0];
         document.getElementById('hud-lvl-label').textContent = t('hud.lvl');
         document.getElementById('hud-score-label').textContent = t('hud.score');
@@ -1300,7 +1326,15 @@ renderPreview();
         // Mundos: su elenco propio. Infinito (The Rift): popurrí de todo
         if (runMode === 'world') spawnRosterWave(stage);
         else spawnEndlessWave(stage);
+        if(chaos.pact==='bounty'&&chaos.left>0){
+            const type=(world||theme).roster?.enemies[0]?.type||'zapper';
+            for(let i=0;i<2;i++)spawnRosterEnemy(type,{});
+        }
         const bosses = enemies.filter(e => !e.dead && isBigEnemy(e));
+        NB.Chaos.incident(chaos,stage,bosses.length>0);
+        const biome=(theme.image||'world.endless').split('.')[1];
+        NB.Chaos.configure(chaos,player,currentMapSize(),enemies,biome);
+        updateChaosStatus();
         NB.Music.set(runMode==='endless'?'rift':world.image.split('.')[1],bosses.length>0);
         if (bosses.length && bossWarning) {
             NB.Feedback.introduction(bosses[0].type,bossWarning.text,bossWarning.color,bossWarning.time,bosses);
@@ -1476,6 +1510,33 @@ renderPreview();
         }
     }
 
+    function updateChaosStatus(){
+        const parts=[];
+        if(chaos.pact&&chaos.left>0)parts.push(t('chaos.pact',{name:t('chaos.'+chaos.pact),n:chaos.left}));
+        if(chaos.event&&!chaos.event.done)parts.push(t('chaos.'+chaos.event.id));
+        const el=document.getElementById('chaos-status'),msg=parts.join(' · ');
+        if(el.textContent!==msg)el.textContent=msg;
+        el.classList.toggle('boss-active',enemies.some(e=>!e.dead&&isBigEnemy(e)));
+        el.classList.toggle('hidden',!msg||arcState==='waveclear'||arcState==='dead'||arcState==='victory');
+    }
+    function offerPact(){
+        chaos.offered=wave;chaos.choice=wave;arcState='anomaly';mouseDown=false;keys={};
+        const overlay=document.getElementById('arc-chaos-overlay'),options=document.getElementById('chaos-options');
+        options.innerHTML='';
+        for(const pact of NB.Chaos.PACTS){
+            const b=document.createElement('button');b.className='chaos-card';b.style.setProperty('--pact-color',pact.color);
+            b.innerHTML=NB.Assets.icon(pact.icon,'chaos-art')+'<strong>'+t('chaos.'+pact.id)+'</strong><span class="chaos-benefit">'+t('chaos.'+pact.id+'.bonus')+'</span><span class="chaos-cost">'+t('chaos.'+pact.id+'.cost')+'</span><span class="chaos-action">'+t('chaos.pick')+'</span>';
+            b.onclick=()=>{
+                if(arcState!=='anomaly'||!NB.Chaos.choose(chaos,pact.id,player))return;
+                runStats.pacts.push(pact.id);
+                overlay.classList.add('hidden');NB.Audio.play('pick');
+                arcState='playing';spawnWave(wave);lastTime=performance.now();updateHUD();
+            };
+            options.appendChild(b);
+        }
+        overlay.classList.remove('hidden');
+        updateChaosStatus();
+    }
     // ── Disparo ───────────────────────────────────────────────────────────────────
     // Convierte coordenadas de pantalla (ratón) en un ángulo desde el jugador, teniendo en cuenta la cámara
     function aimAngleFromScreen(mx, my) {
@@ -1557,6 +1618,7 @@ renderPreview();
     function damageEnemy(e, dmg, opts = {}) {
         if (e.dead || e.untargetable) return false;
         dmg *= damageTakenMult(e);
+        if(chaos.pact==='overload'&&chaos.left>0)dmg*=1.25;
         if (player.bossDmg && (isBigEnemy(e) || (player.legend.onyx && isElite(e)))) dmg *= 1 + player.bossDmg;   // anillo de ónice
         NB.RunStats.addDamageDealt(runStats, dmg, e.hp, opts.crit);
         e.hp -= dmg;
@@ -1579,6 +1641,8 @@ renderPreview();
     function killEnemy(e) {
         if (e.dead) return;
         e.dead = true;
+        const bounty=NB.Chaos.hunted(chaos,e);
+        if(bounty){runBonusCoins+=bounty;runStats.incidents++;floatTexts.push({x:e.x,y:e.y-e.r,text:'+'+bounty+' '+t('hud.coins'),life:1200,color:'#ffe28a',big:true});Sfx.play('pick');}
         countKill(e);
         if (isBigEnemy(e) && !enemies.some(other=>!other.dead && isBigEnemy(other))) Sfx.play('conquered');
         NB.Visuals.emit(e.x,e.y,e.color || '#f9c74f',e.r,'death');
@@ -1687,6 +1751,7 @@ renderPreview();
             NB.Visuals.emit(player.x,player.y,'#73b9ff',PLAYER_RADIUS+10,'hit');
             Sfx.play('shield');return;
         }
+        amount*=NB.Chaos.MODES[chaos.mode].incoming*(chaos.pact==='overload'&&chaos.left>0?1.2:1);
         const previousHp=player.hp;
         // Coraza legendaria («Bastión»): con poca vida, la armadura cuenta el doble (con el mismo tope del 50%)
         const lowHp = player.legend.plate && player.hp < player.maxHp * player.legend.plate.below;
@@ -1709,6 +1774,7 @@ renderPreview();
     function handlePlayerDeath() {
         if(runStats.committed)return;
         arcState = 'dead';
+        document.getElementById('chaos-status').classList.add('hidden');
         NB.Music.hold(true);
         mouseDown = false;
         Sfx.play('death');
@@ -1719,6 +1785,9 @@ renderPreview();
         if (runMode === 'endless') {
             isNewRecord = score > getHighScore();
             if (isNewRecord) setHighScore(score, wave);
+        } else if(chaos.mode!=='normal'){
+            isNewRecord=wave>(NB.Chaos.entry(meta,world.id,chaos.mode).best||0);
+            NB.Chaos.record(meta,world.id,chaos.mode,wave,false);
         } else {
             isNewRecord = wave > (meta.bestStage[world.id] || 0);
             meta.bestStage[world.id] = Math.max(wave, meta.bestStage[world.id] || 0);
@@ -1738,19 +1807,23 @@ renderPreview();
     function handleVictory() {
         if(runStats.committed)return;
         arcState = 'victory';
+        document.getElementById('chaos-status').classList.add('hidden');
         NB.Music.hold(true);
         mouseDown = false;
         Sfx.play('victory');
         const worldIdx = WORLDS.indexOf(world);
-        const firstClear = meta.worldsCleared <= worldIdx;
-        const clearCoins = firstClear ? world.firstClearCoins : world.repeatCoins;
-        const coinsEarned = Math.floor(score * COINS_PER_SCORE) + clearCoins;
+        const advanced=chaos.mode!=='normal';
+        const firstClear = !advanced&&meta.worldsCleared <= worldIdx;
+        const firstAdvanced=advanced&&NB.Chaos.record(meta,world.id,chaos.mode,wave,true);
+        const clearCoins = advanced?Math.floor(world.repeatCoins*NB.Chaos.MODES[chaos.mode].coins):firstClear ? world.firstClearCoins : world.repeatCoins;
+        runBonusCoins+=NB.Chaos.complete(chaos);
+        const coinsEarned = Math.floor(score * COINS_PER_SCORE) + clearCoins + runBonusCoins;
         meta.money += coinsEarned;
         meta.hasPlayed = true;
-        meta.bestStage[world.id] = world.stages;
+        if(!advanced)meta.bestStage[world.id] = world.stages;
         if (firstClear) meta.worldsCleared = worldIdx + 1;
         // En la primera victoria, cofre del mundo; al repetir, uno de madera
-        const chest = grantChestOfType(firstClear ? world.chest : 'wooden');
+        const chest = grantChestOfType(firstClear ? world.chest : firstAdvanced?(chaos.mode==='hard'?'silver':'golden'):'wooden');
         if (chest) runStats.chestsEarned++;
         runStats.stages++;
         finishRun('victory', coinsEarned);
@@ -1759,7 +1832,7 @@ renderPreview();
 
         const next = WORLDS[worldIdx + 1];
         NB.applyTexts(victoryOverlay);
-        document.getElementById('victory-title').textContent = t('victory.title', { name: world.name });
+        document.getElementById('victory-title').textContent = advanced ? `${world.name} · ${t('chaos.'+chaos.mode)} — ${t('chaos.cleared')}` : t('victory.title', { name: world.name });
         document.getElementById('victory-coins').textContent = `+${coinsEarned.toLocaleString()}`;
         // Icono del cofre (dato fijo del juego) + texto traducido: innerHTML es seguro aquí
         document.getElementById('victory-chest').innerHTML = chest
@@ -1770,7 +1843,7 @@ renderPreview();
                 + t('victory.agent', { name: t('agent.' + NB.Heroes.agents[worldIdx + 1].id + '.name') })
             : '';
         const nextBtn = document.getElementById('btn-victory-next');
-        nextBtn.classList.toggle('hidden', !next);
+        nextBtn.classList.toggle('hidden', !next||advanced);
         nextBtn.onclick = () => { victoryOverlay.classList.add('hidden'); runConfig = { mode: 'world', worldIdx: worldIdx + 1 }; arcadeInit(); lastTime = performance.now(); };
         victoryOverlay.classList.remove('hidden');
     }
@@ -1788,6 +1861,7 @@ renderPreview();
             synergies: Object.keys(player.synergies),
             equipment,
             agent: player.agent || 'core',
+            difficulty: chaos.mode,         // normal | hard | nightmare (Chaos Update)
             skin: meta.currentSkin,
             power: player.power || null,
             pet: null,                      // todavía no hay mascotas
@@ -1802,7 +1876,7 @@ renderPreview();
         if (coinsEarned == null) coinsEarned = Math.floor(score * COINS_PER_SCORE) + runBonusCoins;
         return NB.RunStats.buildPayload(runStats, {
             result, mode: runMode, worldId: world ? world.id : null, stage: wave,
-            score, coins: coinsEarned, level, build: runBuild(),
+            score, coins: coinsEarned, level, build: runBuild(), difficulty: chaos.mode,
         });
     }
 
@@ -1848,7 +1922,7 @@ renderPreview();
 
     // ── Actualización ─────────────────────────────────────────────────────────────
     function arcadeUpdate(dt) {
-        if (arcState === 'dead' || arcState === 'stopped' || arcState === 'levelup' || arcState === 'paused' || arcState === 'victory') return;
+        if (arcState === 'dead' || arcState === 'stopped' || arcState === 'levelup' || arcState === 'anomaly' || arcState === 'paused' || arcState === 'victory') return;
         // Tiempo de partida: jugando y en la espera entre oleadas (no en pausa, cartas ni victoria).
         // La espera cuenta porque el servidor exige un mínimo de segundos por fase.
         if (arcState === 'playing' || arcState === 'waveclear') runStats.durationMs += dt;
@@ -1859,8 +1933,9 @@ renderPreview();
             waveDelay -= dt;
             if (waveDelay <= 0) {
                 wave++;
-                spawnWave(wave);
+                if(NB.Chaos.shouldOffer(chaos,wave)){offerPact();return;}
                 arcState = 'playing';
+                spawnWave(wave);
             }
             return;
         }
@@ -2153,6 +2228,8 @@ renderPreview();
         NB.Auras.update(dt, game);
         NB.Telegraphs.update(dt);
         NB.Hazards.update(dt, game, PLAYER_RADIUS);
+        if(arcState==='playing') NB.Chaos.update(chaos,dt,player,currentMapSize(),damagePlayer,n=>{runBonusCoins+=n;runStats.incidents++;Sfx.play('pick');NB.Visuals.emit(player.x,player.y,'#a6f36a',PLAYER_RADIUS,'hit');floatTexts.push({x:player.x,y:player.y-28,text:'+'+n+' '+t('hud.coins'),life:1200,color:'#ffe28a',big:true});});
+        updateChaosStatus();
 
         // Cuchillas orbitales: cada enemigo solo recibe un golpe de cuchilla cada BLADE_HIT_CD ms
         if (player.blades > 0) {
@@ -2265,9 +2342,11 @@ renderPreview();
             handleVictory();
         } else if (enemies.length === 0 && arcState === 'playing') {
             runStats.stages++;
+            const pactReward=NB.Chaos.complete(chaos);runBonusCoins+=pactReward;
             arcState = 'waveclear';
+            updateChaosStatus();
             waveDelay = 2500; // ms
-            waveClearMsg = onWaveCleared();
+            waveClearMsg = [onWaveCleared(),pactReward?'+'+pactReward+' '+t('hud.coins'):null].filter(Boolean).join(' · ')||null;
         }
 
         updateHUD();
@@ -2518,12 +2597,13 @@ renderPreview();
         arcCtx.shadowBlur = 0;
 
         // Zonas de daño, avisos de ataques y auras (debajo de los enemigos)
+        NB.Chaos.draw(arcCtx,chaos);
         NB.Hazards.draw(arcCtx);
         NB.Telegraphs.draw(arcCtx);
         NB.Auras.draw(arcCtx, enemies);
 
         // Enemigos
-        for (const e of enemies) drawEnemy(arcCtx, e);
+        for (const e of enemies) {drawEnemy(arcCtx,e);if(e.chaosHunter&&!e.dead){NB.Visuals.ring(arcCtx,e.x,e.y,e.r+6,'#ffe28a',2,.95);NB.Visuals.sprite(arcCtx,'hud.coin',e.x,e.y-e.r-12,16);}}
         arcCtx.shadowBlur = 0;
         NB.Visuals.drawEffects(arcCtx);
         NB.Feedback.contacts(arcCtx);
@@ -2866,7 +2946,7 @@ renderPreview();
     document.getElementById('btn-arc-resume').addEventListener('click', togglePause);
     // Abandonar: te quedas con las monedas ganadas hasta ahora, pero no cuenta como récord
     function abandonRun() {
-        if (arcRAF && (arcState === 'playing' || arcState === 'paused' || arcState === 'levelup' || arcState === 'waveclear')) {
+        if (arcRAF && (arcState === 'playing' || arcState === 'paused' || arcState === 'levelup' || arcState === 'anomaly' || arcState === 'waveclear')) {
             const coinsEarned = Math.floor(score * COINS_PER_SCORE) + runBonusCoins;
             meta.money += coinsEarned;
             meta.hasPlayed = true;
@@ -2877,6 +2957,8 @@ renderPreview();
         arcadeStop();
         pauseOverlay.classList.add('hidden');
         elLvlOverlay.classList.add('hidden');
+        document.getElementById('arc-chaos-overlay').classList.add('hidden');
+        document.getElementById('chaos-status').classList.add('hidden');
     }
     window.abandonRun = abandonRun;
 
@@ -2915,6 +2997,14 @@ NB.LeaderboardUI.init();
 if (NB.Auth) {
     if (NB.CloudSave) NB.CloudSave.init();
     if (NB.AuthUI) NB.AuthUI.init();
+    // Novedades (js/ui/updates.js): el botón «Sign in» abre nuestro login cuando ya se sabe si hay
+    // sesión, y el popup de la versión nueva se enseña una vez por cuenta (solo el id, nunca datos de acceso)
+    if (NB.Updates && NB.Auth.enabled) {
+        NB.Auth.onChange((user) => {
+            NB.Updates.bindLogin(() => NB.AuthUI.open('login'));
+            NB.Updates.setSession(user ? user.id : null);
+        });
+    }
     NB.Auth.init().then(() => { if (NB.Runs) NB.Runs.flush(); });
     NB.Auth.onChange((user) => { if (user && NB.Runs) NB.Runs.flush(); });
 }

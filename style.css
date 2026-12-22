@@ -2112,3 +2112,40 @@ button.gear-tile:hover { transform: translateY(-2px) scale(1.04); }
 @media (max-width: 680px) {
     .account-bar { position: static; align-self: center; margin-top: 0.4rem; }
 }
+
+/* Ajustes del menú (js/ui/settings.js): botón ⚙ arriba a la derecha y desplegable con sonido,
+   música e idioma. Mismo estilo que los botones de Updates y sonido. */
+.settings-wrap { position: relative; }
+.settings-trigger {
+    min-height: 44px; display: inline-flex; align-items: center; gap: 8px; padding: 10px 14px;
+    background: #131e30; color: #e3eaf9; border: 1px solid #536682; border-radius: 8px;
+    font: 700 15px/1 var(--ui-body); cursor: pointer; white-space: nowrap;
+}
+.settings-trigger:hover, .settings-trigger:focus-visible, .settings-trigger[aria-expanded="true"] {
+    border-color: #a6f36a; background: #223649; color: #d6ffb5;
+}
+.settings-icon { width: 18px; height: 18px; fill: #a6f36a; transition: transform 0.25s ease; }
+.settings-trigger[aria-expanded="true"] .settings-icon { transform: rotate(60deg); }
+.settings-panel {
+    position: absolute; top: calc(100% + 8px); right: 0; z-index: 20; width: 250px;
+    display: flex; flex-direction: column; gap: 8px; padding: 14px;
+    background: #111b2bf7; border: 1px solid #536682; border-radius: 10px; box-shadow: 0 14px 40px #0008;
+    text-align: left;
+}
+.settings-panel h3 { margin: 0 0 2px; font: 700 20px/1 var(--ui-display); letter-spacing: 0.04em; text-transform: uppercase; color: #eaf1ff; }
+.settings-label { margin-top: 4px; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #94a3b8; }
+.settings-panel .sound-switch, .settings-panel .music-switch { width: 100%; justify-content: flex-start; margin: 0; }
+/* La música no tiene icono: se deja su hueco para que el texto quede alineado con el del sonido */
+.settings-panel .music-switch { display: flex; align-items: center; padding-left: 40px; text-align: left; }
+.lang-options { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.lang-option {
+    min-height: 40px; background: #131e30; color: #c5d6e8; border: 1px solid #536682; border-radius: 8px;
+    font: 700 14px/1 var(--ui-body); cursor: pointer;
+}
+.lang-option:hover, .lang-option:focus-visible { border-color: #b4a8ff; background: #253550; }
+.lang-option.active { border-color: #a6f36a; color: #d7ffb9; background: #172a27; box-shadow: inset 0 -3px #a6f36a; }
+@media (prefers-reduced-motion: reduce) { .settings-icon { transition: none; } }
+@media (max-width: 680px) {
+    .settings-trigger { padding-inline: 10px; font-size: 13px; min-height: 40px; }
+    .settings-panel { width: min(250px, calc(100vw - 24px)); }
+}

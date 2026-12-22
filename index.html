@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="en">
 
 <head>
     <meta charset="UTF-8" />
@@ -10,6 +10,8 @@
     <link rel="stylesheet" href="ui-art.css" />
     <link rel="stylesheet" href="feedback.css" />
     <link rel="stylesheet" href="identity.css" />
+    <link rel="stylesheet" href="chaos.css" />
+    <link rel="stylesheet" href="updates.css" />
     <link rel="icon" href="public/art/brand/emblem.png" />
 </head>
 
@@ -23,9 +25,14 @@
      PANTALLA 1 – MENÚ PRINCIPAL
      ══════════════════════════════════════════════════════════════════════════ -->
     <div id="menu" class="screen">
-        <!-- Cuenta (js/ui/auth-modal.js): «Log in» o el nombre del jugador. Oculto si no hay cuentas -->
+        <!-- Invitado: «Sign in» abre el modal de cuentas (js/ui/auth-modal.js). Oculto sin cuentas o con sesión -->
+        <div id="guest-access" class="guest-access hidden">
+            <button type="button" id="btn-account-signin" class="account-signin"><span class="account-icon" aria-hidden="true"></span><span data-i18n="updates.signin">Sign in</span></button>
+            <div class="guest-nudge"><span class="guest-arrow" aria-hidden="true"></span><span id="guest-note" aria-live="polite" data-i18n="updates.guest">Sign in to save your progress</span></div>
+        </div>
+
+        <!-- Cuenta (js/ui/auth-modal.js): nombre del jugador, nube y «Log out». Solo con sesión iniciada -->
         <div class="account-bar hidden" id="account-bar">
-            <button class="btn btn-secondary account-login" id="btn-account-login" data-i18n="auth.login">Log in</button>
             <div class="account-user hidden" id="account-user">
                 <span class="account-sync" id="account-sync"></span>
                 <span class="account-name" id="account-name"></span>
@@ -34,8 +41,26 @@
         </div>
 
         <div class="menu-audio">
-            <button type="button" class="sound-switch" aria-pressed="true">Sound on</button>
-            <button type="button" class="music-switch" aria-pressed="true">Music on</button>
+            <button type="button" id="btn-updates" class="updates-trigger" aria-haspopup="dialog"><span class="updates-trigger-icon" aria-hidden="true"></span><span data-i18n="updates.button">Updates</span><span class="updates-dot hidden" id="updates-dot" aria-hidden="true"></span></button>
+            <!-- Ajustes (js/ui/settings.js): sonido, música e idioma en un desplegable -->
+            <div class="settings-wrap" id="settings-wrap">
+                <button type="button" id="btn-settings" class="settings-trigger" aria-haspopup="true" aria-expanded="false" aria-controls="settings-panel">
+                    <svg class="settings-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13a7.8 7.8 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.6 7.6 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.6 7.6 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.8 7.8 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.6 7.6 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.6 7.6 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>
+                    <span data-i18n="settings.title">Settings</span>
+                </button>
+                <div id="settings-panel" class="settings-panel hidden" role="group" aria-labelledby="settings-panel-title">
+                    <h3 id="settings-panel-title" data-i18n="settings.title">Settings</h3>
+                    <div class="settings-label" data-i18n="settings.audio">Audio</div>
+                    <button type="button" class="sound-switch" aria-pressed="true">Sound on</button>
+                    <button type="button" class="music-switch" aria-pressed="true">Music on</button>
+                    <div class="settings-label" data-i18n="settings.language">Language</div>
+                    <!-- Cada idioma con su propio nombre, para encontrarlo aunque no entiendas el actual -->
+                    <div class="lang-options">
+                        <button type="button" class="lang-option" data-lang="en" lang="en" aria-pressed="true">English</button>
+                        <button type="button" class="lang-option" data-lang="es" lang="es" aria-pressed="false">Español</button>
+                    </div>
+                </div>
+            </div>
         </div>
         <div class="menu-shell">
             <div class="logo-big">
@@ -185,6 +210,8 @@
                     <p id="worlds-subtitle">Defeat each world’s boss to unlock the next.</p>
                 </div>
             </div>
+            <div class="difficulty-bar" id="difficulty-bar" aria-label="Difficulty"></div>
+            <p class="difficulty-note" id="difficulty-note"></p>
             <div class="worlds-grid" id="worlds-container"></div>
         </div>
     </div>
@@ -232,6 +259,15 @@
         </div>
 
         <div id="arc-wrapper" style="position:relative;flex:1;display:flex;flex-direction:column;width:100%;">
+            <div class="chaos-status hidden" id="chaos-status" aria-live="polite"></div>
+            <div class="hidden" id="arc-chaos-overlay">
+                <section class="chaos-panel">
+                    <div class="chaos-kicker" data-i18n="chaos.anomaly">RIFT ANOMALY</div>
+                    <h2 data-i18n="chaos.choose">Choose your pact</h2>
+                    <p data-i18n="chaos.duration">Combat pacts last two waves. Repair is immediate.</p>
+                    <div id="chaos-options" class="chaos-options"></div>
+                </section>
+            </div>
             <!-- Level Up Overlay -->
             <div id="arc-levelup-overlay" class="hidden">
                 <div class="info-panel">
@@ -350,6 +386,27 @@
         </div>
     </div>
 
+    <!-- Novedades por versión (js/ui/updates.js): arte del propio juego, sin imágenes externas -->
+    <div id="updates-overlay" class="screen hidden" role="dialog" aria-modal="true" aria-labelledby="updates-title">
+        <section class="updates-panel" tabindex="-1">
+            <header class="updates-header">
+                <h2 id="updates-title" data-i18n="updates.title">What's new</h2>
+                <label class="updates-version-label"><span data-i18n="updates.version">Version</span><select id="updates-version" aria-label="Version"></select></label>
+                <button type="button" id="btn-updates-close" class="updates-close" aria-label="Close">×</button>
+            </header>
+            <div class="updates-hero" id="updates-hero">
+                <div class="updates-hero-copy"><span id="updates-version-badge" class="release-version"></span><h3 id="updates-release-title"></h3><p id="updates-release-subtitle"></p></div>
+                <div class="updates-hero-art" id="updates-hero-art" aria-hidden="true"></div>
+            </div>
+            <div class="updates-cards" id="updates-cards"></div>
+            <div class="updates-coming">
+                <h3 data-i18n="updates.soon">Coming soon</h3>
+                <div class="coming-grid" id="updates-coming"></div>
+            </div>
+            <footer class="updates-footer"><button type="button" class="btn btn-primary" id="btn-updates-done" data-i18n="updates.done">Let's play →</button></footer>
+        </section>
+    </div>
+
     <!-- Reward Overlay -->
     <div id="reward-overlay" class="screen hidden" role="dialog" aria-modal="true" aria-labelledby="reward-title">
         <div class="reward-content">
@@ -457,6 +514,9 @@
     <script src="js/game/progression.js"></script>
     <script src="js/ui/progression.js"></script>
     <script src="js/game/music.js"></script>
+    <script src="js/game/chaos.js"></script>
+    <script src="js/ui/updates.js"></script>
+    <script src="js/ui/settings.js"></script>
     <script src="js/main.js"></script>
 </body>
 

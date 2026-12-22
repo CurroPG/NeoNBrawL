@@ -1,5 +1,6 @@
 // ── Interfaz de cuentas (NB.AuthUI) ──────────────────────────────────────────
-// Botón «Log in» del menú (o el nombre del jugador con «Log out») y el modal con las pestañas
+// Nombre del jugador con «Log out» en el menú y el modal con las pestañas. El botón de entrar
+// es el «Sign in» de js/ui/updates.js, que llama a NB.AuthUI.open (lo conecta main.js)
 // Log in / Register. El nombre se comprueba mientras se escribe. Todo texto que viene del
 // usuario (nombre) se pone con textContent, nunca con innerHTML.
 window.NB = window.NB || {};
@@ -133,9 +134,8 @@ window.NB = window.NB || {};
     function renderBar() {
         if (!NB.Auth || !NB.Auth.enabled) { bar.classList.add('hidden'); return; }
         NB.applyTexts(bar);
-        bar.classList.remove('hidden');
         const logged = NB.Auth.isLoggedIn();
-        $('btn-account-login').classList.toggle('hidden', logged || !NB.Auth.isReady());
+        bar.classList.toggle('hidden', !logged);
         $('account-user').classList.toggle('hidden', !logged);
         $('account-name').textContent = logged ? '👤 ' + NB.Auth.getUsername() : '';
         renderSync();
@@ -152,7 +152,6 @@ window.NB = window.NB || {};
 
     function init() {
         if (!NB.Auth || !NB.Auth.enabled) { bar.classList.add('hidden'); return; }
-        $('btn-account-login').addEventListener('click', () => open('login'));
         $('btn-account-logout').addEventListener('click', async () => {
             const btn = $('btn-account-logout');
             btn.disabled = true;

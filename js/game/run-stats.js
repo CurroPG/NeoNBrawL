@@ -9,7 +9,7 @@ window.NB = window.NB || {};
 
 (function () {
     // Versión del juego que se guarda con cada partida (súbela al publicar cambios grandes)
-    NB.GAME_VERSION = '0.7.0';
+    NB.GAME_VERSION = '0.8.0';
 
     function create() {
         return {
@@ -28,6 +28,9 @@ window.NB = window.NB || {};
             stages: 0,           // fases u oleadas superadas
             xp: 0,
             skills: 0,           // cartas de habilidad elegidas
+            // Chaos Update (js/game/chaos.js)
+            pacts: [],           // pactos del Rift elegidos, en orden
+            incidents: 0,        // incidentes completados (suministro recogido u objetivo de caza abatido)
             committed: false,    // la partida ya se ha cerrado (se cierra una sola vez)
         };
     }
@@ -77,6 +80,9 @@ window.NB = window.NB || {};
                 stages_cleared: s.stages,
                 xp: Math.floor(s.xp),
                 skills_picked: s.skills,
+                difficulty: ctx.difficulty || 'normal',
+                pacts: s.pacts.slice(),
+                incidents_completed: s.incidents,
             },
             game_version: NB.GAME_VERSION,
         };
