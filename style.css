@@ -954,32 +954,6 @@
             animation-delay: 0.3s;
         }
 
-        .chest-opening {
-            animation: chest-shake 0.5s infinite;
-        }
-
-        @keyframes chest-shake {
-            0% {
-                transform: translate(0) rotate(0);
-            }
-
-            25% {
-                transform: translate(2px, -2px) rotate(2deg);
-            }
-
-            50% {
-                transform: translate(-2px, 2px) rotate(-2deg);
-            }
-
-            75% {
-                transform: translate(2px, 2px) rotate(2deg);
-            }
-
-            100% {
-                transform: translate(0) rotate(0);
-            }
-        }
-
         .shop-main-content {
             flex: 1;
             display: flex;
@@ -1632,104 +1606,6 @@
             pointer-events: none;
         }
 
-        #transition-overlay {
-            position: fixed;
-            inset: 0;
-            z-index: 1000;
-            background: rgba(8, 12, 20, 0.9);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            overflow: hidden;
-            pointer-events: all;
-        }
-
-        .transition-character {
-            position: absolute;
-            top: 50%;
-            left: -150px; /* starts offscreen left */
-            transform: translate(-50%, -50%);
-            width: 80px;
-            height: 80px;
-            background: var(--green);
-            border-radius: 50%;
-            box-shadow: 0 0 20px var(--green);
-            /* Apariencia de jugador de arco */
-        }
-        .transition-character::after {
-            content: '';
-            position: absolute;
-            right: -20px;
-            top: 50%;
-            transform: translateY(-50%);
-            width: 40px;
-            height: 15px;
-            background: #cbd5e1;
-            border-radius: 4px;
-        }
-
-        .transition-projectile {
-            position: absolute;
-            left: calc(40% + 60px); /* 40% + 40px (half char) + 20px (weapon) */
-            top: 50%;
-            transform: translateY(-50%);
-            width: 0;
-            height: 40px;
-            background: linear-gradient(90deg, transparent, #fbbf24, #fff);
-            box-shadow: 0 0 40px #fbbf24;
-            border-radius: 20px;
-            opacity: 0;
-            pointer-events: none;
-            z-index: 1001;
-        }
-
-        .transition-flash {
-            position: absolute;
-            inset: 0;
-            background: #fff;
-            opacity: 0;
-            pointer-events: none;
-            z-index: 1002;
-        }
-
-        /* Animaciones disparadas por JS al padre #transition-overlay */
-        #transition-overlay.animating {
-            display: block; /* Asegura que ignora .hidden si se la quitan pero igual lo configuramos en JS */
-        }
-
-        #transition-overlay.animating .transition-character {
-            animation: slideInCharLeft 1s forwards cubic-bezier(0.175, 0.885, 0.32, 1.275);
-        }
-
-        #transition-overlay.animating .transition-projectile {
-            animation: shootLaser 0.6s 0.4s forwards cubic-bezier(0.25, 1, 0.5, 1);
-        }
-
-        #transition-overlay.animating .transition-flash {
-            animation: ultimateFlash 0.5s 0.5s forwards ease-in-out;
-        }
-
-        @keyframes slideInCharLeft {
-            0% { left: -150px; }
-            30% { left: 40%; }
-            80% { left: 40%; }
-            100% { left: -150px; }
-        }
-
-        @keyframes shootLaser {
-
-            0% { opacity: 1; width: 0; transform: translateY(-50%) translateX(0); }
-            50% { opacity: 1; width: 100vw; transform: translateY(-50%) translateX(0); }
-            100% { opacity: 0; width: 100vw; transform: translateY(-50%) translateX(100vw); }
-        }
-
-        @keyframes ultimateFlash {
-            0% { opacity: 0; }
-            50% { opacity: 1; }
-            100% { opacity: 0; }
-        }
-
-
 /* ── Pantalla de muerte: recompensas de la partida ───────────────────────── */
 .death-coins {
     font-size: 1.4rem;
@@ -2137,30 +2013,11 @@ button.gear-tile:hover { transform: translateY(-2px) scale(1.04); }
 .item-legend.locked span { color: var(--muted); }
 .daily-legend { font-size: 0.72rem; font-weight: 800; color: #f59e0b; }
 
-/* Resumen de la partida (kills, daño y tiempo) en las pantallas de muerte y victoria */
-.run-summary { display: flex; justify-content: center; gap: 0.6rem; margin: 0 auto 1.2rem; flex-wrap: wrap; }
-.run-summary:empty { display: none; }
-.run-summary-item {
-    min-width: 88px;
-    padding: 0.5rem 0.8rem;
-    border: 1px solid var(--border);
-    border-radius: 0.75rem;
-    background: rgba(15, 21, 32, 0.8);
-    display: flex; flex-direction: column; align-items: center; gap: 0.15rem;
-}
-.run-summary-item strong { font-size: 1.15rem; color: var(--text); }
-.run-summary-item span { font-size: 0.7rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
 /* Aviso de nuevo récord global (va debajo del récord local) */
 .death-highscore.global { margin-top: -1.8rem; margin-bottom: 1.5rem; color: #c084fc; border-color: #c084fc; background: rgba(192, 132, 252, 0.15); }
-@media (max-width: 640px) {
-    .run-summary { flex-wrap: nowrap; gap: 0.4rem; margin-bottom: 0.8rem; }
-    .run-summary-item { min-width: 0; flex: 1; padding: 0.4rem 0.3rem; }
-    .run-summary-item strong { font-size: 1rem; }
-    .run-summary-item span { font-size: 0.6rem; }
-}
 
 /* ── Cuentas: botón del menú, modal de login/registro y diálogo de progreso ── */
-.account-bar { position: absolute; top: 1rem; right: 1rem; display: flex; align-items: center; gap: 0.5rem; z-index: 2; }
+.account-bar { position: absolute; top: max(14px, env(safe-area-inset-top)); left: max(15px, env(safe-area-inset-left)); display: flex; align-items: center; gap: 0.5rem; z-index: 2; }
 .account-user { display: flex; align-items: center; gap: 0.6rem; }
 .account-name { font-weight: 700; color: var(--text); max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .account-sync { font-size: 0.9rem; cursor: default; }
@@ -2236,7 +2093,7 @@ button.gear-tile:hover { transform: translateY(-2px) scale(1.04); }
 .lb-me-wrap { padding: 0 2rem 1rem; border-top: 1px dashed var(--border); }
 .lb-invite { padding: 0 2rem 1.5rem; text-align: center; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 0.6rem; }
 @media (max-width: 640px) {
-    .account-bar { top: 0.6rem; right: 0.6rem; }
+    .account-bar { top: 0.6rem; left: 0.6rem; }
     .account-login { padding: 0.45rem 0.9rem; font-size: 0.8rem; }
     .account-name { max-width: 110px; font-size: 0.85rem; }
     #leaderboard { padding: 0.75rem; }
@@ -2248,4 +2105,10 @@ button.gear-tile:hover { transform: translateY(-2px) scale(1.04); }
     .lb-global .leaderboard-table td:nth-child(4), .lb-global .leaderboard-table th:nth-child(4) { width: 76px; }
     .lb-me-wrap { padding: 0 1rem 0.75rem; }
     .lb-invite { padding: 0 1rem 1rem; }
+}
+
+/* Barra de cuenta en móvil: en el flujo y centrada, encima de los botones de sonido y música (identity.css
+   los saca de la esquina con el mismo corte de 680 px), para que no se monten. */
+@media (max-width: 680px) {
+    .account-bar { position: static; align-self: center; margin-top: 0.4rem; }
 }

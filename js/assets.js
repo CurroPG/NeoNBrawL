@@ -7,6 +7,7 @@ window.NB = window.NB || {};
 (function () {
     const BASE = 'public/procesado/';
     const PATHS = {
+        ...NB.ART_PATHS,
         // Iconos de mundo
         'world.neon': 'iconos/neon.png',
         'world.toxic': 'iconos/toxic.png',
@@ -38,6 +39,7 @@ window.NB = window.NB || {};
     }
 
     NB.Assets = {
+        has: key => Object.hasOwn(PATHS, key),
         url: key => BASE + PATHS[key],
         // La imagen si ya ha cargado bien; si no, null (y quien la usa dibuja su versión sin imagen)
         get: key => {

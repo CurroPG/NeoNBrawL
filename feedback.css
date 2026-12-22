@@ -1,0 +1,45 @@
+/* Cambios de pantalla cortos, sin bloquear controles ni desplazar el área de puntería. */
+.screen.enter-forward {animation:nb-forward .19s ease-out both}
+.screen.enter-back {animation:nb-back .17s ease-out both}
+#info.enter-forward {animation:nb-enter .14s linear both}
+@keyframes nb-forward {from{opacity:.42;transform:translateX(19px)}to{opacity:1;transform:none}}
+@keyframes nb-back {from{opacity:.55;transform:translateX(-16px)}to{opacity:1;transform:none}}
+@keyframes nb-enter {from{opacity:.65}to{opacity:1}}
+.tab-content.active,.powerup-card {animation:nb-select .17s ease-out backwards}
+@keyframes nb-select {from{opacity:.4;transform:translateY(7px)}}
+.powerup-card:nth-child(2){animation-delay:35ms}
+.powerup-card:nth-child(3){animation-delay:70ms}
+.sound-switch {border:1px solid #536682;background:#121d30;color:#e3eaf9;display:inline-flex;align-items:center;justify-content:center;gap:10px;padding:10px 15px;min-height:44px;font:700 15px/1 var(--ui-body);cursor:pointer;border-radius:8px}
+.sound-switch::before {content:'';width:15px;height:17px;background:#a6f36a;clip-path:polygon(0 37%,20% 37%,20% 63%,0 63%,0 37%,40% 37%,40% 5%,60% 5%,60% 95%,40% 95%,40% 37%,80% 37%,80% 22%,100% 22%,100% 78%,80% 78%,80% 37%)}
+.sound-switch[aria-pressed=false]::before {background:#94a3b8;clip-path:polygon(0 44%,100% 44%,100% 56%,0 56%)}
+.sound-switch:hover,.sound-switch:focus-visible {border-color:#b4a8ff;background:#253550}
+#menu>.sound-switch {position:absolute;right:max(15px,env(safe-area-inset-right));top:max(14px,env(safe-area-inset-top));z-index:3}
+#arc-pause-overlay .sound-switch {margin:0 auto 18px}
+#reward-overlay{overflow:auto;justify-content:safe center;padding:12px;background:#060b15df}
+#reward-overlay .reward-content {width:min(100%,460px);padding:22px;border-radius:16px;flex-shrink:0;margin:auto;animation:nb-select .16s ease-out}
+#reward-overlay .reward-item {font:700 16px/1.35 var(--ui-body);padding:9px 13px;border-radius:7px;justify-content:flex-start;animation:nb-select .22s ease-out backwards;animation-delay:var(--delay,0ms)}
+#reward-overlay .reward-list {margin:15px 0;gap:7px}
+#reward-overlay .reward-glow {pointer-events:none}
+#reward-overlay .reward-chest-anim {animation:none;margin:0 auto 5px}
+#reward-overlay.has-chest .reward-chest-anim,#chest-scene {display:none}
+#reward-overlay.has-chest #chest-scene {display:block;width:min(100%,320px);height:auto;margin:0 auto 6px}
+#reward-overlay.unsealing #reward-title,#reward-overlay.unsealing .reward-list {visibility:hidden}
+#btn-reward-close{width:100%;margin:auto}
+#reward-overlay.unsealing #btn-reward-close {background:#28354b;box-shadow:none;color:#eef3ff}
+@media (max-height:620px) {
+    #reward-overlay.has-chest #chest-scene {width:min(35vh,210px)}
+    #reward-overlay .reward-content {padding:12px}
+    #reward-overlay .reward-item {padding:5px 10px;font-size:14px}
+    #reward-overlay h2 {font-size:26px}
+}
+@media (max-height:500px) and (min-width:570px) {
+    #reward-overlay.has-chest .reward-content {display:grid;grid-template-columns:37% 1fr;gap:6px 12px;width:min(100%,680px);align-items:center}
+    #reward-overlay.has-chest #chest-scene {grid-row:1/4;grid-column:1;width:100%}
+    #reward-overlay .reward-list {margin:0;gap:4px}
+}
+@media (max-height:510px) and (max-width:560px) {
+    #menu>.sound-switch{position:static;align-self:center}
+}
+@media(prefers-reduced-motion:reduce) {
+    .screen,.screen * {animation:none!important;transition:none!important}
+}

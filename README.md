@@ -58,3 +58,7 @@ NeoNBrawL/
 ## 👤 Autor
 
 Desarrollado por **CurroPG** — [github.com/CurroPG/NeoNBrawL](https://github.com/CurroPG/NeoNBrawL)
+
+## Actualización: identidad y progresión
+
+Consulta [CAMBIOS_IDENTIDAD_Y_PROGRESION.md](CAMBIOS_IDENTIDAD_Y_PROGRESION.md) para los nuevos agentes, arte, misiones, estadísticas, música y la guía de integración con la rama del login.

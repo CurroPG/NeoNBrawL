@@ -9,7 +9,7 @@ window.NB = window.NB || {};
 
 (function () {
     // Versión del juego que se guarda con cada partida (súbela al publicar cambios grandes)
-    NB.GAME_VERSION = '0.6.0';
+    NB.GAME_VERSION = '0.7.0';
 
     function create() {
         return {
@@ -24,6 +24,19 @@ window.NB = window.NB || {};
             crits: 0,
             maxHit: 0,
             chestsEarned: 0,
+            // Para misiones y logros (js/game/progression.js)
+            stages: 0,           // fases u oleadas superadas
+            xp: 0,
+            skills: 0,           // cartas de habilidad elegidas
+            committed: false,    // la partida ya se ha cerrado (se cierra una sola vez)
+        };
+    }
+
+    // Formato que usan las misiones, los logros y el panel de fin de partida (NB.Progression / NB.MissionUI)
+    function toProgression(s) {
+        return {
+            kills: s.kills, stages: s.stages, damage: s.damageDealt, bosses: s.bossesKilled,
+            xp: s.xp, seconds: s.durationMs / 1000, taken: s.damageTaken, shots: s.shots, skills: s.skills,
         };
     }
 
@@ -61,6 +74,9 @@ window.NB = window.NB || {};
                 crits: s.crits,
                 max_hit: Math.round(s.maxHit),
                 chests_earned: s.chestsEarned,
+                stages_cleared: s.stages,
+                xp: Math.floor(s.xp),
+                skills_picked: s.skills,
             },
             game_version: NB.GAME_VERSION,
         };
@@ -79,5 +95,5 @@ window.NB = window.NB || {};
         return n.toLocaleString();
     }
 
-    NB.RunStats = { create, addDamageDealt, addDamageTaken, buildPayload, formatTime, formatNumber };
+    NB.RunStats = { create, addDamageDealt, addDamageTaken, buildPayload, toProgression, formatTime, formatNumber };
 })();

@@ -27,7 +27,7 @@ window.NB = window.NB || {};
     // Casilla de una pieza (en los huecos y en el inventario)
     function tileHtml(item) {
         const canFuse = !!EQ.fusionGroup(meta, item);
-        return `<span class="gear-icon">${EQ.byId(item.id).icon}</span>
+        return `<span class="gear-icon">${NB.WeaponArt.icon(item, 'gear-art')}</span>
             <span class="gear-lvl">${t('gear.lv', { n: item.level })}</span>
             ${isEquipped(item) ? '<span class="gear-badge equipped">✓</span>' : ''}
             ${canFuse ? '<span class="gear-badge fuse">⬆</span>' : ''}`;
@@ -71,10 +71,10 @@ window.NB = window.NB || {};
         grid.className = 'gear-grid';
         for (const item of sortedInventory()) {
             const el = document.createElement('button');
-            el.className = 'gear-tile' + (isEquipped(item) ? ' is-equipped' : '');
+            el.className = 'inventory-item' + (isEquipped(item) ? ' is-equipped' : '');
             el.style.setProperty('--rarity', rarityColor(item));
             el.title = `${itemName(item)} · ${t('rarity.' + item.rarity)}`;
-            el.innerHTML = tileHtml(item);
+            el.innerHTML = `<span class="gear-tile">${tileHtml(item)}</span><strong class="inventory-name">${itemName(item)}</strong><span class="inventory-rarity">${t('rarity.' + item.rarity)}</span>`;
             el.onclick = () => open(item.uid);
             grid.appendChild(el);
         }
@@ -130,7 +130,7 @@ window.NB = window.NB || {};
         box.style.setProperty('--rarity', rarityColor(item));
         box.innerHTML = `
             <div class="item-head">
-                <div class="item-icon">${def.icon}</div>
+                <div class="item-icon">${NB.WeaponArt.icon(item, 'item-art')}</div>
                 <div>
                     <h3>${itemName(item)}</h3>
                     <span class="item-rarity">${t('rarity.' + item.rarity)} · ${t('equip.slot.' + def.slot)}</span>
@@ -174,7 +174,7 @@ window.NB = window.NB || {};
             saveMeta();
             updateShopUI();
             close();
-            showRewardOverlay([rewardFor(result)], EQ.byId(result.id).icon, t('gear.fused'));
+            showRewardOverlay([rewardFor(result)], 'gear.' + result.id, t('gear.fused'));
             return;
         }
         saveMeta();
@@ -185,7 +185,7 @@ window.NB = window.NB || {};
     function rewardFor(item) {
         return {
             text: t('reward.item', { name: itemName(item), rarity: t('rarity.' + item.rarity) }),
-            icon: EQ.byId(item.id).icon,
+            icon: NB.WeaponArt.icon(item, 'reward-line-art'),
             color: rarityColor(item),
         };
     }

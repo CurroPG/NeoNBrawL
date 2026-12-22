@@ -97,13 +97,13 @@ window.NB = window.NB || {};
 
     // Suma de todo lo equipado. Devuelve todos los stats (0 si no hay) y el id del arma.
     function totals(meta) {
-        const out = { dmg: 0, hp: 0, armor: 0, spd: 0, dmgPct: 0, crit: 0, xp: 0, mag: 0, boss: 0, thorns: 0, weapon: 'blaster', legend: {} };
+        const out = { dmg: 0, hp: 0, armor: 0, spd: 0, dmgPct: 0, crit: 0, xp: 0, mag: 0, boss: 0, thorns: 0, weapon: 'blaster', weaponRarity: 'common', legend: {} };
         for (const slot of SLOTS) {
             const item = findItem(meta, meta.equipped && meta.equipped[slot]);
             if (!item) continue;
             const st = itemStats(item);
             for (const s in st) out[s] += st[s];
-            if (slot === 'weapon') out.weapon = item.id;
+            if (slot === 'weapon') { out.weapon = item.id; out.weaponRarity = item.rarity; }
             if (item.rarity === 'legendary') out.legend[item.id] = LEGEND_VALUES[item.id];
         }
         return out;

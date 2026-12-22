@@ -72,7 +72,7 @@ window.NB = window.NB || {};
             card.style.setProperty('--rarity', rarity.color);
             card.innerHTML = `
                 <span class="daily-rarity">${t('rarity.' + offer.rarity)}</span>
-                <div class="daily-icon">${def.icon}</div>
+                <div class="daily-icon">${NB.WeaponArt.icon(offer, 'daily-art')}</div>
                 <h3>${t('equip.' + offer.id + '.name')}</h3>
                 <p class="daily-slot">${t('equip.slot.' + def.slot)}</p>
                 ${NB.GearUI.itemDesc(offer.id) ? `<p class="daily-desc">${NB.GearUI.itemDesc(offer.id)}</p>` : ''}
@@ -97,7 +97,7 @@ window.NB = window.NB || {};
         saveMeta();
         updateShopUI();
         if (window.Sfx) window.Sfx.play('levelup');
-        showRewardOverlay([NB.GearUI.rewardFor(item)], NB.Equipment.byId(item.id).icon, t('reward.bought'));
+        showRewardOverlay([NB.GearUI.rewardFor(item)], 'gear.' + item.id, t('reward.bought'));
     }
 
     // Mientras la tienda está abierta, el contador avanza y a medianoche salen las ofertas nuevas

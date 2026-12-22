@@ -5,11 +5,12 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Neon Brawl</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,600;0,700;0,900;1,400&display=swap"
-        rel="stylesheet" />
     <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="ui-arcade.css" />
+    <link rel="stylesheet" href="ui-art.css" />
+    <link rel="stylesheet" href="feedback.css" />
+    <link rel="stylesheet" href="identity.css" />
+    <link rel="icon" href="public/art/brand/emblem.png" />
 </head>
 
 <body>
@@ -32,22 +33,30 @@
             </div>
         </div>
 
-        <div class="logo-big">
-            <span class="icon">⚔️</span>
-            <h1>Neon Brawl</h1>
-            <p data-i18n="menu.tagline">Survive the enemy hordes!</p>
+        <div class="menu-audio">
+            <button type="button" class="sound-switch" aria-pressed="true">Sound on</button>
+            <button type="button" class="music-switch" aria-pressed="true">Music on</button>
         </div>
-
-        <div class="menu-cards">
-            <div class="menu-card" id="btn-goto-shop">
-                <span class="card-icon">⚔️</span>
-                <h2 data-i18n="menu.play">Play</h2>
-                <p data-i18n="menu.playDesc">Improve your hero, spend your coins and prepare for the infinite battle.</p>
+        <div class="menu-shell">
+            <div class="logo-big">
+                <h1 class="brand-lockup"><img src="public/art/brand/logo.png" alt="Neon Brawl" draggable="false"></h1>
+                <p data-i18n="menu.tagline">Survive the horde</p>
             </div>
-            <div class="menu-card" id="btn-goto-leaderboard">
-                <img class="card-icon card-icon-img" src="public/procesado/hud/trophy.png" alt="" draggable="false">
-                <h2 data-i18n="menu.leaderboard">Leaderboard</h2>
-                <p data-i18n="menu.leaderboardDesc">See the best players of The Rift and your position.</p>
+            <div class="menu-cards">
+                <button class="menu-card menu-play" id="btn-goto-shop">
+                    <span class="play-symbol" aria-hidden="true"></span>
+                    <span data-i18n="menu.play">Play</span>
+                    <span class="action-arrow" aria-hidden="true">→</span>
+                </button>
+                <button class="menu-card menu-records" id="btn-goto-leaderboard">
+                    <img class="card-icon-img" src="public/procesado/hud/trophy.png" alt="" draggable="false">
+                    <span data-i18n="menu.leaderboard">Leaderboard</span>
+                    <span class="action-arrow" aria-hidden="true">→</span>
+                </button>
+                <div class="menu-extra">
+                    <button id="btn-goto-heroes" class="menu-card menu-small"><img src="public/art/hero/vector.png" alt=""><span data-i18n="menu.agents">Agents</span><span class="action-arrow">→</span></button>
+                    <button id="btn-goto-missions" class="menu-card menu-small"><img src="public/procesado/hud/medal.png" alt=""><span data-i18n="menu.missions">Missions</span><span class="action-arrow">→</span></button>
+                </div>
             </div>
         </div>
     </div>
@@ -60,8 +69,7 @@
             <div class="shop-header">
                 <button class="btn-back" id="btn-shop-back" data-i18n="shop.back">← Menu</button>
                 <div class="shop-title">
-                    <h2 data-i18n="shop.title">Armory and Upgrades</h2>
-                    <p data-i18n="shop.subtitle">Invest your coins in your hero's training</p>
+                    <h2 data-i18n="shop.title">Armory</h2>
                 </div>
                 <div class="money-display">
                     <img class="money-icon ui-icon" src="public/procesado/hud/coin.png" alt="" draggable="false">
@@ -73,13 +81,16 @@
                 <div class="shop-sidebar">
                     <div class="preview-panel">
                         <div class="preview-box">
-                            <canvas id="charPreview"></canvas>
+                            <span class="preview-label" data-i18n="shop.hero">Your hero</span>
+                            <div class="preview-rings" aria-hidden="true"></div>
+                            <canvas id="charPreview" aria-label="Hero preview"></canvas>
                         </div>
+                        <button id="btn-shop-heroes" class="agent-change"><span id="shop-agent-name">Core</span><span data-i18n="agent.change">Change agent →</span></button>
                         <div class="hero-stats">
                             <div class="hero-stat"><span data-i18n="shop.stat.hp">HP</span><strong id="stat-hp">100</strong></div>
                             <div class="hero-stat"><span data-i18n="shop.stat.dmg">Damage</span><strong id="stat-dmg">10</strong></div>
                             <div class="hero-stat"><span data-i18n="shop.stat.spd">Speed</span><strong id="stat-spd">1.0x</strong></div>
-                            <div class="hero-stat"><span data-i18n="shop.stat.mag">Range</span><strong id="stat-mag">120</strong></div>
+                            <div class="hero-stat"><span data-i18n="shop.stat.mag">Magnet</span><strong id="stat-mag">120</strong></div>
                             <div class="hero-stat"><span data-i18n="shop.stat.armor">Armor</span><strong id="stat-armor">0%</strong></div>
                             <div class="hero-stat"><span data-i18n="shop.stat.crit">Crit</span><strong id="stat-crit">0%</strong></div>
                         </div>
@@ -120,19 +131,47 @@
             </div>
 
             <div class="chests-section">
-                <h3 data-i18n="shop.chests">Your Chests</h3>
+                <div class="chest-heading">
+                    <h3><span data-i18n="shop.chests">Chests</span> <span id="chest-count">0/3</span></h3>
+                    <p data-i18n="chest.hint">Clear worlds or Rift waves to earn chests.</p>
+                </div>
                 <div class="chests-grid" id="chests-container">
                     <!-- Chests here -->
                 </div>
             </div>
 
             <div class="shop-footer">
-                <button class="btn btn-primary btn-large" id="btn-start-arcade" data-i18n="shop.battle">TO BATTLE! ⚔️</button>
+                <button class="btn btn-primary btn-large" id="btn-start-arcade" data-i18n="shop.battle">Choose world →</button>
             </div>
         </div>
     </div>
 
 
+
+    <div id="heroes" class="screen hidden">
+        <section class="identity-panel">
+            <header class="identity-header"><button class="btn-back" id="btn-heroes-back" data-i18n="nav.back">← Back</button><h2 data-i18n="agents.title">Choose agent</h2></header>
+            <div class="agents-layout">
+                <div class="agent-detail" id="hero-detail">
+                    <div class="agent-stage"><canvas id="agent-preview" aria-label="Animated agent preview"></canvas></div>
+                    <div class="agent-description"><div id="hero-role" class="agent-role"></div><h3 id="hero-name"></h3>
+                    <div class="agent-passive" id="hero-passive"></div><div class="agent-tradeoff" id="hero-tradeoff"></div>
+                    <button class="btn btn-primary" id="hero-select"></button></div>
+                </div>
+                <div class="agent-grid" id="agent-grid"></div>
+            </div>
+        </section>
+    </div>
+    <div id="missions" class="screen hidden">
+        <section class="identity-panel missions-panel">
+            <header class="identity-header"><button class="btn-back" id="btn-missions-back" data-i18n="nav.back">← Back</button><h2 data-i18n="menu.missions">Missions</h2><div class="money-display"><img class="ui-icon" src="public/procesado/hud/coin.png" alt=""><span id="mission-money">0</span></div></header>
+            <div class="mission-columns">
+                <div><h3 data-i18n="mission.daily">Daily missions</h3><div class="mission-date" id="mission-day"></div><div id="mission-daily"></div></div>
+                <div><h3 data-i18n="mission.achievements">Achievements</h3><div id="mission-achievements"></div></div>
+            </div>
+            <div id="mission-last" class="last-run hidden"><h3 data-i18n="mission.last">Last run</h3><div id="mission-last-stats" class="run-stat-grid"></div></div>
+        </section>
+    </div>
 
     <!-- ══════════════════════════════════════════════════════════════════════════
      SELECCIÓN DE MUNDO
@@ -140,10 +179,10 @@
     <div id="worlds" class="screen hidden">
         <div class="worlds-container">
             <div class="worlds-header">
-                <button class="btn-back" id="btn-worlds-back">← Shop</button>
+                <button class="btn-back" id="btn-worlds-back">← Armory</button>
                 <div>
                     <h2 id="worlds-title">Choose your world</h2>
-                    <p id="worlds-subtitle">Clear every stage and beat the boss to unlock the next one</p>
+                    <p id="worlds-subtitle">Defeat each world’s boss to unlock the next.</p>
                 </div>
             </div>
             <div class="worlds-grid" id="worlds-container"></div>
@@ -157,20 +196,21 @@
         <!-- Header with HUD -->
         <div class="info-header">
             <button class="btn-back" id="btn-info-back">← Menu</button>
-            <h2 id="arc-title">⚔️ Survive!</h2>
+            <h2 id="arc-title">Survive!</h2>
             <!-- HP and Level -->
             <div class="info-hud">
                 <div class="hud-item">
-                    <span class="hud-label">❤️</span>
+                    <span class="hud-label"><img class="ui-icon" src="public/art/hud/health.png" alt="HP" draggable="false"></span>
                     <div class="health-bar-wrap">
                         <div class="health-bar-inner green" id="arc-player-bar" style="width:100%"></div>
-                    </div>
+                    </div><span class="hud-val health-value" id="arc-player-hp">100/100</span>
                 </div>
                 <div class="hud-item" style="margin-left:.2rem;">
                     <span class="hud-label"><img class="ui-icon" src="public/procesado/hud/star.png" alt="" draggable="false"> <span id="hud-lvl-label">Lvl</span></span>
                     <span class="hud-val yellow" id="arc-level">1</span>
                 </div>
                 <div class="hud-item" title="Experience">
+                    <img class="ui-icon" src="public/art/hud/xp.png" alt="XP" draggable="false">
                     <div class="health-bar-wrap" style="width:50px;">
                         <div class="health-bar-inner blue" id="arc-xp-bar" style="width:0%"></div>
                     </div>
@@ -188,16 +228,15 @@
                 </div>
             </div>
             <button class="btn btn-secondary" id="btn-arc-pause"
-                style="margin-left:auto; padding:0.4rem 0.8rem; font-size:0.8rem;">⏸
-                Pause</button>
+                style="margin-left:auto; padding:0.4rem 0.8rem; font-size:0.8rem;">Pause</button>
         </div>
 
         <div id="arc-wrapper" style="position:relative;flex:1;display:flex;flex-direction:column;width:100%;">
             <!-- Level Up Overlay -->
             <div id="arc-levelup-overlay" class="hidden">
-                <div class="info-panel" style="background:transparent;border:none;box-shadow:none;">
-                    <h2 id="arc-lvl-title" style="text-align:center;font-size:2.2rem;margin-bottom:.5rem;">✨ Level 2!</h2>
-                    <p id="arc-lvl-subtitle" style="text-align:center;color:var(--muted);font-size:1.1rem;">Choose a skill</p>
+                <div class="info-panel">
+                    <h2 id="arc-lvl-title">Level 2!</h2>
+                    <p id="arc-lvl-subtitle">Choose a skill</p>
                     <div class="powerup-cards" id="powerup-container"></div>
                 </div>
             </div>
@@ -205,7 +244,11 @@
             <!-- Pause Overlay -->
             <div id="arc-pause-overlay" class="hidden">
                 <div class="overlay-content">
-                    <h2>⏸ Game Paused</h2>
+                    <h2>Game Paused</h2>
+                    <div class="pause-audio">
+                        <button type="button" class="sound-switch" aria-pressed="true">Sound on</button>
+                        <button type="button" class="music-switch" aria-pressed="true">Music on</button>
+                    </div>
                     <div class="pause-powers">
                         <h3 id="pause-powers-title">Your Skills</h3>
                         <div id="pause-power-list" class="pause-power-list">
@@ -224,10 +267,9 @@
                 <div class="overlay-content victory">
                     <img class="death-icon death-icon-img" src="public/procesado/hud/trophy.png" alt="" draggable="false">
                     <h2 id="victory-title">World cleared!</h2>
-                    <div class="run-summary" id="victory-summary"></div>
                     <div class="death-coins"><img class="ui-icon" src="public/procesado/hud/coin.png" alt="" draggable="false"> <span id="victory-coins">+0</span> <span class="coins-word">coins</span></div>
                     <p class="death-chests" id="victory-chest"></p>
-                    <p class="victory-unlock" id="victory-unlock"></p>
+                    <p class="victory-unlock" id="victory-unlock"></p><div id="victory-run-stats" class="run-stat-grid"></div>
                     <div class="overlay-actions vertical">
                         <button class="btn btn-primary btn-large" id="btn-victory-next" data-i18n="victory.next">NEXT WORLD ▶</button>
                         <button class="btn btn-secondary" id="btn-victory-shop" data-i18n="death.shop">SHOP & UPGRADES</button>
@@ -241,14 +283,13 @@
                     <img class="death-icon death-icon-img" src="public/procesado/hud/broken_heart.png" alt="" draggable="false">
                     <h2 data-i18n="death.title">YOU HAVE FALLEN!</h2>
                     <p id="death-stats"></p>
-                    <div class="death-highscore" id="death-new-hs">👑 NEW RECORD! 👑</div>
+                    <div class="death-highscore" id="death-new-hs">NEW RECORD!</div>
                     <div class="death-highscore global hidden" id="death-global-best"></div>
-                    <div class="run-summary" id="death-summary"></div>
                     <div class="death-coins"><img class="ui-icon" src="public/procesado/hud/coin.png" alt="" draggable="false"> <span id="death-coins">+0</span> <span class="coins-word">coins</span></div>
-                    <p class="death-chests" id="death-chests"></p>
+                    <p class="death-chests" id="death-chests"></p><div id="death-run-stats" class="run-stat-grid"></div>
 
                     <div class="overlay-actions vertical">
-                        <button class="btn btn-primary btn-large" id="btn-arc-death-restart" data-i18n="death.retry">TRY AGAIN 🔄</button>
+                        <button class="btn btn-primary btn-large" id="btn-arc-death-restart" data-i18n="death.retry">TRY AGAIN</button>
                         <button class="btn btn-secondary" id="btn-arc-death-menu" data-i18n="death.shop">SHOP & UPGRADES</button>
                     </div>
                 </div>
@@ -258,11 +299,11 @@
             <canvas id="arcadeCanvas"></canvas>
 
             <!-- Botón táctil del superpoder (solo en modo táctil) -->
-            <button id="btn-arc-power" class="power-touch-btn hidden" aria-label="Use power">⚡</button>
+            <button id="btn-arc-power" class="power-touch-btn hidden" aria-label="Use power"><img class="power-touch-art" src="public/art/hud/power.png" alt=""></button>
         </div>
 
         <!-- Controls Hint -->
-        <div class="controls-hint">🕹️ WASD / Arrows to move &nbsp;|&nbsp; 🖱️ Hold click to shoot &nbsp;|&nbsp; ␣ Space: power
+        <div class="controls-hint">WASD / Arrows to move &nbsp;|&nbsp; Hold click to shoot &nbsp;|&nbsp; ␣ Space: power
             &nbsp;|&nbsp; Esc: pause</div>
     </div>
 
@@ -302,23 +343,21 @@
             <div class="user-best-section">
                 <p data-i18n="lb.localBest">Best run on this device</p>
                 <div class="user-best-card">
-                    <div class="user-info">
-                        <img class="ui-icon ui-icon-lg" src="public/procesado/hud/trophy.png" alt="" draggable="false">
-                        <span id="user-best-wave">No runs yet</span>
-                    </div>
                     <div class="user-score" id="user-best-score">0</div>
+                    <div class="user-info"><span id="user-best-wave">No runs yet</span></div>
                 </div>
             </div>
         </div>
     </div>
 
     <!-- Reward Overlay -->
-    <div id="reward-overlay" class="screen hidden">
+    <div id="reward-overlay" class="screen hidden" role="dialog" aria-modal="true" aria-labelledby="reward-title">
         <div class="reward-content">
             <div class="reward-glow"></div>
-            <div class="reward-chest-anim" id="reward-chest-icon">🎁</div>
+            <canvas id="chest-scene" role="img"></canvas>
+            <div class="reward-chest-anim" id="reward-chest-icon"><img class="reward-main-art" src="public/art/chest/wooden.png" alt=""></div>
             <h2 id="reward-title">Chest Opened!</h2>
-            <div class="reward-list" id="reward-list"></div>
+            <div class="reward-list" id="reward-list" aria-live="polite"></div>
             <button class="btn btn-primary" id="btn-reward-close">CONTINUE</button>
         </div>
     </div>
@@ -389,22 +428,20 @@
         <div class="item-content" id="item-content"></div>
     </div>
 
-    <!-- Shooting Transition Animation -->
-    <div id="transition-overlay" class="hidden">
-        <div class="transition-flash"></div>
-        <div class="transition-projectile"></div>
-        <div class="transition-character"></div>
-    </div>
-
     <!-- supabase-js v2 copiado en lib/ (cuentas, guardado en la nube y ranking). Si falla, el juego sigue como invitado -->
     <script src="lib/supabase-2.121.0.js"></script>
     <script src="js/i18n.js"></script>
+    <script src="js/art-manifest.js"></script>
     <script src="js/assets.js"></script>
     <script src="js/net/config.js"></script>
     <script src="js/net/net.js"></script>
     <script src="js/net/auth.js"></script>
     <script src="js/net/runs.js"></script>
     <script src="js/net/cloud-save.js"></script>
+    <script src="js/game/visuals.js"></script>
+    <script src="js/game/audio.js"></script>
+    <script src="js/game/feedback.js"></script>
+    <script src="js/ui/treasure.js"></script>
     <script src="js/game/skills.js"></script>
     <script src="js/game/run-stats.js"></script>
     <script src="js/game/equipment.js"></script>
@@ -417,6 +454,9 @@
     <script src="js/ui/daily-shop.js"></script>
     <script src="js/ui/auth-modal.js"></script>
     <script src="js/ui/leaderboard.js"></script>
+    <script src="js/game/progression.js"></script>
+    <script src="js/ui/progression.js"></script>
+    <script src="js/game/music.js"></script>
     <script src="js/main.js"></script>
 </body>
 

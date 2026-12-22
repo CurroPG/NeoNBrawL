@@ -1,0 +1,68 @@
+/* Identidad y progresión de Neon Brawl. No cambia la cámara ni las hitboxes del juego. */
+#menu .logo-big h1.brand-lockup{margin:0;line-height:0;filter:none;transform:none;text-shadow:none}
+.brand-lockup img{width:100%;height:auto;max-height:340px;object-fit:contain;filter:drop-shadow(0 13px 15px #030811b0)}
+#menu .menu-shell{width:min(100%,590px);gap:clamp(20px,4vh,36px)}
+.menu-extra{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#menu .menu-small{grid-template-columns:30px 1fr;gap:9px;font-size:19px;min-height:62px;padding:8px 13px;background:#1a293d;border-color:#485c76;border-radius:8px}
+.menu-small img{width:34px;height:34px;object-fit:contain}
+.menu-small .action-arrow{display:none}
+#menu .menu-small:hover{border-color:#a6f36a;background:#223649}
+/* justify-content: flex-start para que un panel más alto que la pantalla se pueda desplazar entero (margin:auto lo sigue centrando si cabe) */
+#heroes,#missions{overflow-y:auto;padding:clamp(16px,4vw,48px);justify-content:flex-start}
+.identity-panel{max-width:1060px;width:100%;margin:auto;background:#111b2bf5;border:1px solid #536682;border-radius:14px;box-shadow:0 12px 45px #0006;padding:clamp(16px,3vw,32px);color:#eaf1ff}
+.identity-header{display:flex;align-items:center;gap:18px;margin-bottom:24px;flex-wrap:wrap}
+.identity-header h2{flex:1;font-family:var(--ui-display);font-size:clamp(27px,4vw,43px);line-height:1;text-transform:uppercase;letter-spacing:.025em;margin:0}
+.agents-layout{display:grid;grid-template-columns:1.04fr 1fr;gap:22px}
+.agent-detail{background:#0b1524;border:1px solid #435773;border-top:4px solid var(--agent-color);border-radius:8px;overflow:hidden}
+.agent-stage{position:relative;background:radial-gradient(ellipse at 50% 45%,color-mix(in srgb,var(--agent-color) 20%,#101a2a),#101828 68%);display:flex;justify-content:center;align-items:center;min-height:240px}
+.agent-stage canvas{width:100%;max-width:360px;aspect-ratio:4/3;height:auto}
+.agent-description{padding:21px}
+.agent-role{color:var(--agent-color);font-size:15px;font-weight:700;text-transform:uppercase;letter-spacing:.08em}
+.agent-description h3{margin:4px 0 15px;font:700 clamp(38px,5vw,56px)/1 var(--ui-display)}
+.agent-passive,.agent-tradeoff{font-size:17px;font-weight:700;line-height:1.35;margin-bottom:9px}
+.agent-passive{color:#d6fbbd}.agent-tradeoff{color:#e5b3a5}
+#hero-select{width:100%;margin-top:16px;min-height:50px}
+.agent-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.agent-card{position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:174px;padding:12px;color:#e3eafe;background:radial-gradient(ellipse at 50% 38%,color-mix(in srgb,var(--agent-color) 15%,#18243a),#18243a 70%);border:2px solid #405069;border-radius:8px;cursor:pointer}
+.agent-card.inspected{border-color:var(--agent-color);box-shadow:inset 0 0 0 1px var(--agent-color)}
+.agent-card:hover{border-color:var(--agent-color)}
+.agent-portrait{width:clamp(90px,13vw,145px);height:auto;aspect-ratio:1;object-fit:contain;filter:drop-shadow(0 7px 5px #0006)}
+.agent-card.locked .agent-portrait{filter:saturate(.6) brightness(.77)}
+.agent-card strong{font:700 25px/1.1 var(--ui-display);margin:2px 0 6px}
+.agent-card span{font-size:14px;color:#aabed5;font-weight:700}
+.agent-card.inspected span{color:var(--agent-color)}
+.agent-change{display:flex;justify-content:space-between;align-items:center;gap:9px;padding:11px 12px;border:1px solid #536682;border-radius:7px;background:#19273a;color:#a6f36a;font-weight:700;cursor:pointer;width:100%;font-size:14px;margin:10px 0}
+#shop-agent-name{font:700 20px/1 var(--ui-display);color:#f1f7ff}
+.mission-columns{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.mission-columns h3,.last-run h3{font:700 25px/1.2 var(--ui-display);text-transform:uppercase;color:#eaf1ff;margin:0 0 10px}
+.mission-date{font-size:14px;color:#aabbd2;margin-bottom:8px}
+.mission-row{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#19263a;border:1px solid #3c526b;border-radius:8px;padding:13px;margin:8px 0}
+.mission-row.ready{border-color:#a6f36a}
+.mission-info{flex:1;min-width:0}
+.mission-info strong{font-size:16px;color:#edf4ff;display:block;margin-bottom:9px}
+.mission-progress{height:8px;border-radius:2px;background:#0a1322;overflow:hidden}
+.mission-progress span{display:block;background:#a6f36a;height:100%;transition:width .25s ease}
+.mission-count{font-size:13px;color:#b9c9de;display:block;margin-top:5px;font-variant-numeric:tabular-nums}
+.mission-claim{background:#263950;color:#ffe58a;border:1px solid #5b6d84;border-radius:6px;min-width:90px;padding:8px;font-size:16px;font-weight:800;cursor:pointer}
+.mission-claim img{width:17px;height:17px;vertical-align:middle}
+.mission-claim span{display:block;color:#d9e3f0;font-size:12px;margin-top:4px}
+.mission-claim:disabled{opacity:.68;cursor:default}
+.mission-row.ready .mission-claim{background:#a6f36a;border-color:#a6f36a;color:#1b3119}
+.mission-row.ready .mission-claim span{color:#1b3119}
+.last-run{border-top:1px solid #435773;padding-top:18px;margin-top:18px}
+.run-stat-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;width:100%;margin:12px 0}
+.run-stat-grid>div{background:#172439;border:1px solid #354c65;border-radius:6px;padding:9px 5px;text-align:center;min-width:0}
+.run-stat-grid strong{display:block;color:#edf4ff;font:700 23px/1.1 var(--ui-display);font-variant-numeric:tabular-nums}
+.run-stat-grid span{color:#b4c6de;font-size:12px;display:block;margin-top:4px}
+#arc-death-overlay .overlay-content,#arc-victory-overlay .overlay-content{max-height:94vh;overflow-y:auto}
+.menu-audio{position:absolute;top:max(14px,env(safe-area-inset-top));right:max(15px,env(safe-area-inset-right));z-index:3;display:flex;gap:8px;align-items:center}
+.pause-audio{display:flex;gap:10px;justify-content:center;margin:0 auto 15px;flex-wrap:wrap}
+#arc-pause-overlay .pause-audio .sound-switch{margin:0}
+.identity-panel{flex-shrink:0}
+#hero-select:disabled{opacity:.72;background:#26364b;border-color:#536682;color:#d1ddea;box-shadow:none}
+.music-switch{min-height:44px;background:#131e30;color:#e3eaf9;border:1px solid #536682;border-radius:8px;padding:10px 14px;font:700 15px/1 var(--ui-body);cursor:pointer}
+.music-switch[aria-pressed=false]{color:#94a3b8}
+@media(min-width:950px) and (max-height:650px){#menu .menu-shell{width:min(95%,1000px);gap:40px}.brand-lockup img{max-height:320px}}
+@media(max-width:680px){.agents-layout,.mission-columns{grid-template-columns:1fr}.agent-stage{min-height:170px}.agent-stage canvas{max-height:210px;width:auto}.agent-card{min-height:136px}.agent-description{padding:15px}.agent-grid{gap:9px}.identity-header{gap:10px}.menu-extra{gap:8px}.menu-small{font-size:17px!important}.run-stat-grid strong{font-size:19px}.menu-audio{position:static;align-self:center;margin-top:8px}.brand-lockup img{max-height:260px}}
+
+@media (max-height:540px){.menu-audio{position:static;align-self:center;margin:8px 0}.brand-lockup img{max-height:220px}}
